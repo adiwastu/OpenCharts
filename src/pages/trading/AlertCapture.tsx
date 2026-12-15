@@ -21,7 +21,7 @@ function Step({
     <span className="flex items-center gap-1">
       <span
         className={cn(
-          "flex h-4 w-4 items-center justify-center rounded-full border text-[9px] font-bold",
+          "flex h-5 w-5 items-center justify-center rounded-full border text-[11px] font-bold",
           active
             ? "border-foreground bg-foreground text-background"
             : complete
@@ -29,11 +29,11 @@ function Step({
               : "border-border text-muted-foreground",
         )}
       >
-        {complete ? <Check className="h-2.5 w-2.5" /> : number}
+        {complete ? <Check className="h-3 w-3" /> : number}
       </span>
       <span
         className={cn(
-          "text-[10px] font-medium",
+          "text-[12px] font-medium",
           active ? "text-foreground" : "text-muted-foreground",
         )}
       >
@@ -80,18 +80,18 @@ export function AlertCaptureBar({
       role="status"
       aria-live="polite"
       data-testid="alert-capture-bar"
-      className="fixed left-1/2 top-24 z-30 hidden w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-col gap-1.5 rounded-lg border border-border bg-card/95 px-3 py-2 shadow-xl backdrop-blur md:flex"
+      className="fixed left-1/2 top-12 z-30 hidden w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-col gap-2 rounded-lg border border-border bg-card/95 px-4 py-3 shadow-xl backdrop-blur md:flex"
     >
       <div className="flex items-center gap-2">
         <Step number={1} label="Stop loss" active={index === 0} complete={index > 0} />
-        <ChevronRight className="h-3 w-3 text-muted-foreground" />
+        <ChevronRight className="h-3.5 w-3.5 text-muted-foreground" />
         <Step number={2} label="Entry" active={index === 1} complete={index > 1} />
-        <ChevronRight className="h-3 w-3 text-muted-foreground" />
+        <ChevronRight className="h-3.5 w-3.5 text-muted-foreground" />
         <Step number={3} label="Pending" active={index === 2} complete={false} />
         {capture.step === "done" && capture.side && (
           <span
             className={cn(
-              "ml-1 rounded px-1.5 py-0.5 text-[10px] font-bold",
+              "ml-1 rounded px-2 py-0.5 text-[12px] font-bold",
               capture.side === "LONG"
                 ? "bg-[#089981]/15 text-[#089981]"
                 : "bg-[#f23645]/15 text-[#f23645]",
@@ -103,26 +103,26 @@ export function AlertCaptureBar({
       </div>
       <div className="flex items-center justify-between gap-4">
         <div className="min-w-0">
-          <div className="text-[12px] font-semibold text-foreground">{title}</div>
-          <div className="text-[10px] text-muted-foreground">{hint}</div>
+          <div className="text-[15px] font-semibold text-foreground">{title}</div>
+          <div className="text-[12px] text-muted-foreground">{hint}</div>
         </div>
         <div className="flex shrink-0 items-center gap-1">
           <button
             type="button"
             onClick={onReset}
             title="Start again from the stop loss"
-            className="flex items-center gap-1 rounded border border-border px-2 py-1 text-[10px] font-medium text-foreground hover:bg-secondary"
+            className="flex items-center gap-1 rounded border border-border px-2.5 py-1.5 text-[12px] font-medium text-foreground hover:bg-secondary"
           >
-            <RotateCcw className="h-3 w-3" />
+            <RotateCcw className="h-3.5 w-3.5" />
             Reset
           </button>
           <button
             type="button"
             onClick={onCancel}
             title="Cancel this alert setup"
-            className="flex items-center gap-1 rounded border border-border px-2 py-1 text-[10px] font-medium text-muted-foreground hover:bg-secondary hover:text-foreground"
+            className="flex items-center gap-1 rounded border border-border px-2.5 py-1.5 text-[12px] font-medium text-muted-foreground hover:bg-secondary hover:text-foreground"
           >
-            <X className="h-3 w-3" />
+            <X className="h-3.5 w-3.5" />
             Cancel
           </button>
         </div>

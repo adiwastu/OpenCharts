@@ -284,6 +284,8 @@ export interface ChartPanelProps {
   onClearIndicators?: () => void;
   /** Current right-click capture stage; gates the pending alert menu items. */
   alertCaptureStep?: AlertCaptureStep;
+  /** Alert setup bar is visible; keep the drawing toolbar below it. */
+  alertCaptureVisible?: boolean;
   /** Right-click "Set as entry price / stop loss" requests confirmation. */
   onAlertPriceRequest?: (field: AlertCaptureField, price: number) => void;
   /**
@@ -903,6 +905,7 @@ function buildReplayMarker(ev: ReplayTradeEvent, timeframe: Timeframe): SeriesMa
 // Extracted so the selection branching doesn't inflate ChartPanel's CC.
 function DrawingOverlays({
   drawing,
+  offsetTop,
   showSettings,
   currentTf,
   onUpdate,
@@ -912,6 +915,7 @@ function DrawingOverlays({
   onCloseSettings,
 }: {
   drawing: DrawingLine | null;
+  offsetTop?: boolean;
   showSettings: boolean;
   currentTf: string;
   onUpdate: (d: DrawingLine) => void;
@@ -935,6 +939,7 @@ function DrawingOverlays({
   return (
     <DrawingFloatingToolbar
       drawing={drawing}
+      offsetTop={offsetTop}
       onUpdate={onUpdate}
       onClone={onClone}
       onRemove={onRemove}
@@ -1038,6 +1043,7 @@ export function ChartPanel({
   onClearDrawings,
   onClearIndicators,
   alertCaptureStep,
+  alertCaptureVisible = false,
   onAlertPriceRequest,
   isReplaying = false,
 }: ChartPanelProps) {
@@ -2097,6 +2103,7 @@ export function ChartPanel({
       {/* Selected-drawing floating toolbar / settings dialog */}
       <DrawingOverlays
         drawing={selectedDrawing}
+        offsetTop={alertCaptureVisible}
         showSettings={showDrawingSettings}
         currentTf={timeframe}
         onUpdate={(d) => onUpdateDrawing?.(d)}

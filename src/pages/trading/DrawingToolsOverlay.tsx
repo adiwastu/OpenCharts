@@ -48,6 +48,8 @@ import {
 
 export interface DrawingToolbarProps {
   drawing: DrawingLine;
+  /** Drop below the alert setup bar while it is showing. */
+  offsetTop?: boolean;
   onUpdate: (d: DrawingLine) => void;
   onClone: () => void;
   onRemove: () => void;
@@ -170,6 +172,7 @@ function LineStyleButtons({
 
 export function DrawingFloatingToolbar({
   drawing,
+  offsetTop = false,
   onUpdate,
   onClone,
   onRemove,
@@ -177,7 +180,12 @@ export function DrawingFloatingToolbar({
 }: DrawingToolbarProps) {
   const patch = (p: Partial<DrawingLine>) => onUpdate({ ...drawing, ...p });
   return (
-    <div className="absolute top-2 left-1/2 z-20 hidden -translate-x-1/2 items-center gap-1 rounded-lg border border-border bg-card px-2 py-1 shadow-xl md:flex">
+    <div
+      className={cn(
+        "absolute left-1/2 z-20 hidden -translate-x-1/2 items-center gap-1 rounded-lg border border-border bg-card px-2 py-1 shadow-xl md:flex",
+        offsetTop ? "top-32" : "top-2",
+      )}
+    >
       <ColorSwatches current={drawing.color} onPick={(color) => patch({ color })} />
       <Divider />
       <WidthButtons current={drawing.width ?? 2} onPick={(width) => patch({ width })} />

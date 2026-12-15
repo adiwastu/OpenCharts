@@ -302,6 +302,12 @@ export function TradingPage() {
     </>
   );
 
+  const alertCaptureVisible =
+    showRightPanel &&
+    rightPanel === "cracked-alert" &&
+    !isHyperliquidMode() &&
+    alertCapture.visible;
+
   return (
 
     <div className="flex flex-col h-full overflow-hidden">
@@ -383,6 +389,7 @@ export function TradingPage() {
               onClearDrawings={clearDrawings}
               onClearIndicators={handleClearIndicators}
               alertCaptureStep={isHyperliquidMode() ? undefined : alertCapture.step}
+              alertCaptureVisible={alertCaptureVisible}
               onAlertPriceRequest={isHyperliquidMode() ? undefined : handleAlertPriceRequest}
             />
           </div>
@@ -446,10 +453,7 @@ export function TradingPage() {
         )}
       </div>
 
-      {showRightPanel &&
-        rightPanel === "cracked-alert" &&
-        !isHyperliquidMode() &&
-        alertCapture.visible && (
+      {alertCaptureVisible && (
           <AlertCaptureBar
             capture={alertCapture}
             pipDigits={pipDigits}
