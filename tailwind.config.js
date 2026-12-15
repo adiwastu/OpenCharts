@@ -45,8 +45,14 @@ export default {
         sm: "calc(var(--radius) - 4px)",
       },
       fontFamily: {
-        sans: ["Inter", "system-ui", "-apple-system", "sans-serif"],
-        mono: ["JetBrains Mono", "Fira Code", "SF Mono", "monospace"],
+        sans: ['"Source Sans 3"', "system-ui", "-apple-system", '"Segoe UI"', "sans-serif"],
+        mono: ['"Source Sans 3"', "ui-monospace", "SFMono-Regular", "monospace"],
+        condensed: ['"Barlow Condensed"', "sans-serif"],
+      },
+      fontSize: {
+        xs: ["14px", { lineHeight: "1.4" }],
+        sm: ["16px", { lineHeight: "1.4" }],
+        base: ["16px", { lineHeight: "1.5" }],
       },
       keyframes: {
         "skeleton-pulse": {

@@ -39,6 +39,7 @@ import type { Order, PlaceOrderInput, Position, Symbol } from "../services/schem
 import { useTradingStore } from "../services/store.tsx";
 import { toast } from "../services/toast.ts";
 import {
+  type DrawingLine,
   type DrawingTool,
   type MagnetMode,
   TIMEFRAMES,
@@ -166,7 +167,40 @@ export function TerminalProvider({ children }: { children: ReactNode }) {
     clearDrawings,
     undo: undoDrawing,
     redo: redoDrawing,
+    canUndo: canUndoDrawing,
   } = useChartDrawings(selectedSymbol, timeframe);
+
+  // A chart line marked with a bot alert is only the visual marker; removing
+  // it should also cancel the real alert on the bot, from every delete path
+  // (toolbar, object tree, context menu, clear all).
+  const cancelBotAlertForDrawing = useCallback((drawing: DrawingLine) => {
+    if (drawing.alertDelivery !== "bot" || !drawing.remoteAlertId) return;
+    void api
+      .cancelBotAlert({
+        kind: drawing.alertKind ?? "price",
+        id: drawing.remoteAlertId,
+      })
+      .catch((err: unknown) => {
+        toast.error(
+          "Alert not cancelled",
+          err instanceof Error ? err.message : "Could not cancel the Telegram alert.",
+        );
+      });
+  }, []);
+
+  const removeDrawingWithAlert = useCallback(
+    (id: string) => {
+      const drawing = drawings.find((d) => d.id === id);
+      if (drawing) cancelBotAlertForDrawing(drawing);
+      removeDrawing(id);
+    },
+    [drawings, removeDrawing, cancelBotAlertForDrawing],
+  );
+
+  const clearDrawingsWithAlerts = useCallback(() => {
+    for (const drawing of drawings) cancelBotAlertForDrawing(drawing);
+    clearDrawings();
+  }, [drawings, clearDrawings, cancelBotAlertForDrawing]);
 
   // ── Trading preferences
   const [oneClick, setOneClick] = useState(
@@ -266,26 +300,6 @@ export function TerminalProvider({ children }: { children: ReactNode }) {
     [invalidateTrading, isFeedConnected],
   );
 
-  // Chart context-menu orders always route through the confirm dialog, so a
-  // stray right-click can never place one directly.
-  const quickOrder = useCallback(
-    (side: "BUY" | "SELL", type: "LIMIT" | "STOP", price: number) => {
-      if (!activeAccountId) {
-        toast.warning("No Account", "Select an account before placing orders");
-        return;
-      }
-      const input: PlaceOrderInput = {
-        accountId: activeAccountId,
-        symbol: selectedSymbol,
-        side,
-        type,
-        quantity: 1,
-        ...(type === "LIMIT" ? { price } : { stopPrice: price }),
-      };
-      setConfirmOrder({ ...input, _submit: () => submitOrderDirect(input) });
-    },
-    [activeAccountId, selectedSymbol, submitOrderDirect],
-  );
 
   // ── Candles: small first paint, deeper history a beat later
   const chartKey = `${selectedSymbol}:${timeframe}`;
@@ -457,10 +471,11 @@ export function TerminalProvider({ children }: { children: ReactNode }) {
     drawings,
     addDrawing,
     updateDrawing,
-    removeDrawing,
-    clearDrawings,
+    removeDrawing: removeDrawingWithAlert,
+    clearDrawings: clearDrawingsWithAlerts,
     undoDrawing,
     redoDrawing,
+    canUndoDrawing,
 
     activeAccountId,
     account,
@@ -478,7 +493,6 @@ export function TerminalProvider({ children }: { children: ReactNode }) {
     onOrderSuccess,
     requestOrderConfirmation: setConfirmOrder,
     submitOrderDirect,
-    quickOrder,
     modifyPositionLevels,
     editPosition: setModifyingPosition,
     editOrder: setModifyingOrder,

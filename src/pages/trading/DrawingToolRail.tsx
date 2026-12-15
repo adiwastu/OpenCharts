@@ -1,155 +1,141 @@
-import {
-  ArrowDownRight,
-  ArrowRight,
-  ArrowUpRight,
-  Circle,
-  Equal,
-  EyeOff,
-  GripVertical,
-  Layers,
-  Layers3,
-  type LucideIcon,
-  Minus,
-  MousePointer2,
-  MoveUpRight,
-  MoveVertical,
-  PenTool,
-  Ruler,
-  Spline,
-  Square,
-  TrendingUp,
-  Triangle,
-  Type,
-} from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { useDragOffset } from "../../hooks/useDragOffset.ts";
+import { useState } from "react";
 import { cn } from "../../lib/utils.ts";
+import {
+  DEFAULT_DRAWING_FAVORITES,
+  DRAWING_FAVORITES_KEY,
+  useFavorites,
+} from "../../hooks/useFavorites.ts";
 import type { DrawingTool } from "./constants.ts";
+import {
+  ArrowGlyph,
+  ChannelGlyph,
+  ChevronLeftGlyph,
+  CursorGlyph,
+  type DrawingIcon,
+  EllipseGlyph,
+  ExtendedGlyph,
+  FibExtensionGlyph,
+  HorizontalGlyph,
+  HorizontalRayGlyph,
+  PenGlyph,
+  RayGlyph,
+  RectangleGlyph,
+  RulerGlyph,
+  StarGlyph,
+  TextGlyph,
+  TrendLineGlyph,
+  TriangleGlyph,
+  VerticalGlyph,
+} from "./DrawingToolIcons.tsx";
 
-interface ToolMeta {
+interface ToolDef {
   tool: DrawingTool;
-  icon: LucideIcon;
   label: string;
+  icon?: DrawingIcon;
+  /** Short text label used instead of the icon (LONG / SHORT / FIB). */
+  text?: string;
 }
 
-interface ToolGroup {
-  id: string;
-  icon: LucideIcon;
-  label: string;
-  tools: ToolMeta[];
-}
-
-// TradingView-style left rail: tools grouped behind a flyout per category.
-const GROUPS: ToolGroup[] = [
-  {
-    id: "lines",
-    icon: TrendingUp,
-    label: "Lines",
-    tools: [
-      { tool: "trendline", icon: TrendingUp, label: "Trend Line" },
-      { tool: "ray", icon: MoveUpRight, label: "Ray" },
-      { tool: "extended", icon: Spline, label: "Extended Line" },
-      { tool: "horizontal", icon: Minus, label: "Horizontal Line" },
-      { tool: "vertical", icon: MoveVertical, label: "Vertical Line" },
-      { tool: "channel", icon: Equal, label: "Parallel Channel" },
-    ],
-  },
-  {
-    id: "fib",
-    icon: Layers,
-    label: "Fibonacci",
-    tools: [
-      { tool: "fibonacci", icon: Layers, label: "Fib Retracement" },
-      { tool: "fibextension", icon: Layers3, label: "Fib Extension" },
-    ],
-  },
-  {
-    id: "shapes",
-    icon: Square,
-    label: "Shapes",
-    tools: [
-      { tool: "rectangle", icon: Square, label: "Rectangle" },
-      { tool: "ellipse", icon: Circle, label: "Ellipse" },
-      { tool: "triangle", icon: Triangle, label: "Triangle" },
-      { tool: "arrow", icon: ArrowRight, label: "Arrow" },
-    ],
-  },
-  {
-    id: "trade",
-    icon: ArrowUpRight,
-    label: "Trade",
-    tools: [
-      { tool: "long-position", icon: ArrowUpRight, label: "Long Position" },
-      { tool: "short-position", icon: ArrowDownRight, label: "Short Position" },
-      { tool: "measure", icon: Ruler, label: "Measure" },
-    ],
-  },
-  { id: "text", icon: Type, label: "Text", tools: [{ tool: "text", icon: Type, label: "Text" }] },
+const TREND_TOOLS: ToolDef[] = [
+  { tool: "trendline", label: "Trend Line (Alt+T)", icon: TrendLineGlyph },
+  { tool: "ray", label: "Ray", icon: RayGlyph },
+  { tool: "extended", label: "Extended Line", icon: ExtendedGlyph },
+  { tool: "horizontal", label: "Horizontal Line (Alt+H)", icon: HorizontalGlyph },
+  { tool: "horizontal-ray", label: "Horizontal Ray", icon: HorizontalRayGlyph },
+  { tool: "vertical", label: "Vertical Line", icon: VerticalGlyph },
+  { tool: "channel", label: "Parallel Channel", icon: ChannelGlyph },
 ];
+
+const FIB_TOOLS: ToolDef[] = [
+  { tool: "fibonacci", label: "FIB", text: "FIB" },
+  { tool: "fibextension", label: "Fib Extension", icon: FibExtensionGlyph },
+];
+
+const SHAPE_TOOLS: ToolDef[] = [
+  { tool: "rectangle", label: "Rectangle (Alt+Shift+R)", icon: RectangleGlyph },
+  { tool: "ellipse", label: "Ellipse", icon: EllipseGlyph },
+  { tool: "triangle", label: "Triangle", icon: TriangleGlyph },
+  { tool: "arrow", label: "Arrow", icon: ArrowGlyph },
+];
+
+const POSITION_TOOLS: ToolDef[] = [
+  { tool: "long-position", label: "LONG", text: "LONG" },
+  { tool: "short-position", label: "SHORT", text: "SHORT" },
+];
+
+const TEXT_TOOL: ToolDef = { tool: "text", label: "Text", icon: TextGlyph };
+const MEASURE_TOOL: ToolDef = {
+  tool: "measure",
+  label: "Measure (Alt+M)",
+  icon: RulerGlyph,
+};
+
+const ALL_TOOLS: ToolDef[] = [
+  ...TREND_TOOLS,
+  ...FIB_TOOLS,
+  ...SHAPE_TOOLS,
+  TEXT_TOOL,
+  ...POSITION_TOOLS,
+  MEASURE_TOOL,
+];
+const TOOL_BY_TYPE = new Map(ALL_TOOLS.map((tool) => [tool.tool, tool] as const));
 
 function RailButton({
   icon: Icon,
+  text,
+  label,
+  active = false,
+  favorite = false,
+  showFavoriteMark = false,
   title,
-  active,
   onClick,
+  onContextMenu,
 }: {
-  icon: LucideIcon;
-  title: string;
+  icon?: DrawingIcon;
+  text?: string;
+  label: string;
   active?: boolean;
+  favorite?: boolean;
+  showFavoriteMark?: boolean;
+  title?: string;
   onClick: () => void;
+  onContextMenu?: (event: React.MouseEvent) => void;
 }) {
   return (
     <button
       type="button"
-      title={title}
+      title={title ?? label}
+      aria-label={label}
+      aria-pressed={active}
       onClick={onClick}
+      onContextMenu={onContextMenu}
       className={cn(
-        "p-1.5 rounded hover:bg-secondary",
-        active ? "bg-primary/20 text-primary" : "text-muted-foreground",
+        "relative flex h-9 w-9 shrink-0 items-center justify-center rounded-md transition-colors",
+        active
+          ? "bg-foreground text-background shadow-sm"
+          : "text-muted-foreground hover:bg-secondary hover:text-foreground",
       )}
+      data-favorite={favorite ? "true" : undefined}
     >
-      <Icon className="h-4 w-4" />
+      {text ? (
+        <span className="font-condensed text-[12px] font-semibold leading-none tracking-normal md:text-[14px]">
+          {text}
+        </span>
+      ) : Icon ? (
+        <Icon className="h-[22px] w-[22px]" />
+      ) : null}
+      {favorite && showFavoriteMark && (
+        <StarGlyph className="absolute right-0.5 top-0.5 h-2 w-2 fill-current opacity-60" />
+      )}
     </button>
   );
 }
 
-function RailGroup({
-  group,
-  activeTool,
-  open,
-  onToggle,
-  onSelect,
-}: {
-  group: ToolGroup;
-  activeTool: DrawingTool;
-  open: boolean;
-  onToggle: () => void;
-  onSelect: (t: DrawingTool) => void;
-}) {
-  const activeMeta = group.tools.find((t) => t.tool === activeTool);
-  const Icon = activeMeta?.icon ?? group.icon;
-  return (
-    <div className="relative">
-      <RailButton icon={Icon} title={group.label} active={Boolean(activeMeta)} onClick={onToggle} />
-      {open && (
-        <div className="absolute left-full top-0 ml-1 z-30 min-w-[180px] rounded-md bg-card border border-border shadow-xl py-1">
-          {group.tools.map((t) => (
-            <button
-              key={t.tool}
-              type="button"
-              onClick={() => onSelect(t.tool)}
-              className={cn(
-                "w-full flex items-center gap-2.5 px-3 py-1.5 text-sm hover:bg-secondary text-left",
-                activeTool === t.tool && "bg-secondary text-primary",
-              )}
-            >
-              <t.icon className="h-3.5 w-3.5 shrink-0" />
-              {t.label}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
+function RailDivider({ vertical = false }: { vertical?: boolean }) {
+  return vertical ? (
+    <div className="mx-0.5 h-5 w-px shrink-0 bg-border/70" />
+  ) : (
+    <div className="my-0.5 h-px w-5 shrink-0 bg-border/70" />
   );
 }
 
@@ -160,79 +146,137 @@ export function DrawingToolRail({
   drawingTool: DrawingTool;
   onDrawingTool: (t: DrawingTool) => void;
 }) {
-  const [openGroup, setOpenGroup] = useState<string | null>(null);
   const [hidden, setHidden] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  const drag = useDragOffset();
+  const { favorites, toggleFavorite, onlyFavorites, toggleOnlyFavorites } = useFavorites(
+    DRAWING_FAVORITES_KEY,
+    `${DRAWING_FAVORITES_KEY}_only`,
+    DEFAULT_DRAWING_FAVORITES,
+  );
 
-  useEffect(() => {
-    if (!openGroup) return;
-    const handler = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpenGroup(null);
-    };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, [openGroup]);
-
-  const select = (t: DrawingTool) => {
-    onDrawingTool(drawingTool === t ? "none" : t);
-    setOpenGroup(null);
+  const select = (tool: DrawingTool) => {
+    onDrawingTool(drawingTool === tool ? "none" : tool);
   };
 
-  const hide = () => {
-    setOpenGroup(null);
-    setHidden(true);
-  };
+  const favoriteSet = new Set(favorites);
+  const favoriteTools = favorites
+    .map((tool) => TOOL_BY_TYPE.get(tool))
+    .filter((tool): tool is ToolDef => Boolean(tool));
 
-  // Collapsed: a small restorable button where the rail was last positioned.
+  const toolButton = (tool: ToolDef) => (
+    <RailButton
+      key={tool.tool}
+      icon={tool.icon}
+      text={tool.text}
+      label={tool.label}
+      active={drawingTool === tool.tool}
+      favorite={favoriteSet.has(tool.tool)}
+      showFavoriteMark={!onlyFavorites}
+      title={`${tool.label} · Right-click to ${
+        favoriteSet.has(tool.tool) ? "remove from" : "add to"
+      } favorites`}
+      onClick={() => select(tool.tool)}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        toggleFavorite(tool.tool);
+      }}
+    />
+  );
+
+  const allToolButtons = (
+    <>
+      {TREND_TOOLS.map(toolButton)}
+      <RailDivider />
+      {FIB_TOOLS.map(toolButton)}
+      <RailDivider />
+      {SHAPE_TOOLS.map(toolButton)}
+      <RailDivider />
+      {toolButton(TEXT_TOOL)}
+      <RailDivider />
+      {POSITION_TOOLS.map(toolButton)}
+      <RailDivider />
+      {toolButton(MEASURE_TOOL)}
+    </>
+  );
+
+  const favoriteViewButtons = favoriteTools.map(toolButton);
+
+  const favoriteToggle = (
+    <RailButton
+      icon={StarGlyph}
+      label={onlyFavorites ? "Show all tools" : "Show only favorites"}
+      active={onlyFavorites}
+      title={
+        onlyFavorites
+          ? "Showing only favorites — click to show all tools"
+          : "Showing all tools — click to show only favorites"
+      }
+      onClick={toggleOnlyFavorites}
+    />
+  );
+
+  const toolButtons = (
+    <>
+      <RailButton
+        icon={CursorGlyph}
+        label="Cursor"
+        active={drawingTool === "none"}
+        onClick={() => onDrawingTool("none")}
+      />
+      <RailDivider />
+      {onlyFavorites ? favoriteViewButtons : allToolButtons}
+    </>
+  );
+
   if (hidden) {
     return (
       <button
         type="button"
+        data-drawing-tool-rail
         title="Show drawing tools"
+        aria-label="Show drawing tools"
         onClick={() => setHidden(false)}
-        style={drag.style}
-        className="absolute left-1 top-1 z-20 rounded-md border border-border bg-card/90 p-1.5 text-muted-foreground backdrop-blur-sm hover:text-primary"
+        className="absolute left-1 top-1 z-20 rounded-md border border-border bg-card/90 p-1.5 text-muted-foreground backdrop-blur-sm hover:text-foreground"
       >
-        <PenTool className="h-4 w-4" />
+        <PenGlyph className="h-4 w-4" />
       </button>
     );
   }
 
   return (
-    <div
-      ref={ref}
-      style={drag.style}
-      className="absolute left-1 top-1 z-20 flex flex-col items-center gap-0.5 rounded-md bg-card/90 border border-border p-0.5 backdrop-blur-sm"
-    >
+    <>
+      {/* Desktop drawing rail — favorites-only by default, right-click to edit */}
       <div
-        onPointerDown={drag.onPointerDown}
-        title="Drag to move"
-        className="flex w-full cursor-move justify-center py-0.5 text-muted-foreground/50 hover:text-muted-foreground"
+        data-drawing-tool-rail
+        role="toolbar"
+        aria-label="Drawing tools"
+        aria-orientation="vertical"
+        className="absolute inset-y-0 left-0 z-20 hidden w-12 flex-col items-center gap-0.5 overflow-y-auto border-r border-border/70 bg-card/95 py-1.5 backdrop-blur-sm no-scrollbar md:flex"
       >
-        <GripVertical className="h-3.5 w-3.5" />
-      </div>
-      <RailButton
-        icon={MousePointer2}
-        title="Cursor"
-        active={drawingTool === "none"}
-        onClick={() => {
-          onDrawingTool("none");
-          setOpenGroup(null);
-        }}
-      />
-      {GROUPS.map((g) => (
-        <RailGroup
-          key={g.id}
-          group={g}
-          activeTool={drawingTool}
-          open={openGroup === g.id}
-          onToggle={() => setOpenGroup((o) => (o === g.id ? null : g.id))}
-          onSelect={select}
+        {toolButtons}
+        <div className="mt-auto" />
+        <RailDivider />
+        {favoriteToggle}
+        <RailDivider />
+        <RailButton
+          icon={ChevronLeftGlyph}
+          label="Hide drawing tools"
+          onClick={() => setHidden(true)}
         />
-      ))}
-      <div className="my-0.5 w-full border-t border-border/50" />
-      <RailButton icon={EyeOff} title="Hide toolbar" onClick={hide} />
-    </div>
+      </div>
+
+      {/* Mobile: same favorites/full set, scrollable horizontally */}
+      <div
+        data-drawing-tool-rail
+        role="toolbar"
+        aria-label="Drawing tools"
+        aria-orientation="horizontal"
+        className="absolute inset-x-2 bottom-2 z-20 flex h-11 items-center gap-0.5 overflow-x-auto rounded-xl border border-border bg-card/95 px-1 shadow-lg backdrop-blur-sm no-scrollbar md:hidden"
+      >
+        {toolButtons}
+        <div className="ml-auto" />
+        <RailDivider vertical />
+        {favoriteToggle}
+      </div>
+    </>
   );
 }

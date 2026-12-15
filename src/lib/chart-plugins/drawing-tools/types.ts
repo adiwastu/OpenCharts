@@ -35,27 +35,39 @@ export interface ResolvedEntry {
   /** Position tool: stop / target price rows resolved to pixel y. */
   yStop?: number | null;
   yTarget?: number | null;
+  /** True while the pointer is over this drawing, even if it is selected too. */
+  hovered?: boolean;
   /** Third anchor (parallel channel offset line). */
   x3?: number | null;
   y3?: number | null;
   state: EntryState;
 }
 
-/** Account context the position tool needs for $-risk / size readouts. */
+/** Account + market context the position tool needs for its readouts. */
 export interface DrawCtxInfo {
   accountEquity: number;
+  /** Last traded price, for the position tool's open P&L. 0 when unknown. */
+  currentPrice: number;
   priceFormat: (price: number) => string;
 }
 
 export type TimeKey = "time" | "time2" | "time3";
 export type PriceKey = "price" | "price2" | "price3" | "stopPrice" | "targetPrice";
 
+/** Resize cursor for a handle; omitted for handles with no obvious direction. */
+export type HitCursor = "nwse-resize" | "nesw-resize" | "ew-resize" | "ns-resize";
+
 /**
  * Where a hit landed on a drawing: a draggable anchor point (which may move
  * only one axis, e.g. a horizontal line's price) or the drawing body.
  */
 export type HitRegion =
-  | { kind: "point"; timeKey: TimeKey | null; priceKey: PriceKey | null }
+  | {
+      kind: "point";
+      timeKey: TimeKey | null;
+      priceKey: PriceKey | null;
+      cursor?: HitCursor;
+    }
   | { kind: "body" };
 
 export interface Hit {
@@ -75,8 +87,10 @@ export interface DrawingCallbacks {
   onRequestSettings?: (id: string) => void;
   /** Right-click on a drawing — open a context menu at the given client coords. */
   onContextMenu?: (id: string, clientX: number, clientY: number) => void;
-  /** Alt+T/H/F/R shortcut pressed — arm the given tool. */
+  /** Alt+T/H/F/M shortcut pressed — arm the given tool. */
   onSelectTool?: (tool: DrawingTool) => void;
+  /** Alt+R pressed — reset the chart's zoom/scroll. */
+  onResetView?: () => void;
   onUndo?: () => void;
   onRedo?: () => void;
 }

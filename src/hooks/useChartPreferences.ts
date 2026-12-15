@@ -2,6 +2,12 @@ import { useEffect, useState } from "react";
 import type { MagnetMode } from "../pages/trading/constants.ts";
 import { useAuthStore } from "../services/store.tsx";
 import {
+  type DrawingAccount,
+  getDrawingAccount,
+  useDrawingAccount,
+} from "../services/drawingAccounts.ts";
+import { safeStorage } from "../lib/safe-storage.ts";
+import {
   readTraderPrefs as readScopedTraderPrefs,
   writeTraderPrefs as writeScopedTraderPrefs,
 } from "./useTraderPreferences.ts";
@@ -19,10 +25,19 @@ export interface ChartPreferences {
   /** Plugin IDs that are currently active (persisted across page loads). */
   activePlugins: string[];
   // ── Appearance (Chart Settings dialog) ──
-  /** Hex override for up candles; empty string = theme default. */
+  /** Legacy hex override for up candles; empty string = theme default. */
   candleUpColor: string;
-  /** Hex override for down candles; empty string = theme default. */
+  /** Legacy hex override for down candles; empty string = theme default. */
   candleDownColor: string;
+  /** Body fill overrides; empty = legacy candle colour, else theme. */
+  candleBodyUpColor: string;
+  candleBodyDownColor: string;
+  /** Border stroke overrides; empty = legacy candle colour, else theme. */
+  candleBorderUpColor: string;
+  candleBorderDownColor: string;
+  /** Wick stroke overrides; empty = legacy candle colour, else theme. */
+  candleWickUpColor: string;
+  candleWickDownColor: string;
   // ── Color overrides (Chart Settings → Colors; empty = theme default) ──
   colorBackground: string;
   colorGrid: string;
@@ -42,9 +57,7 @@ export interface ChartPreferences {
   chartTemplateAutosave: boolean;
   showWicks: boolean;
   showCandleBorders: boolean;
-  showVolume: boolean;
   showGrid: boolean;
-  showWatermark: boolean;
   showCountdown: boolean;
   showOhlcLegend: boolean;
   // ── Challenge-aware overlays ──
@@ -69,6 +82,12 @@ const DEFAULT_CHART_PREFS: ChartPreferences = {
   activePlugins: [],
   candleUpColor: "",
   candleDownColor: "",
+  candleBodyUpColor: "",
+  candleBodyDownColor: "",
+  candleBorderUpColor: "",
+  candleBorderDownColor: "",
+  candleWickUpColor: "",
+  candleWickDownColor: "",
   colorBackground: "",
   colorGrid: "",
   colorScaleText: "",
@@ -84,9 +103,7 @@ const DEFAULT_CHART_PREFS: ChartPreferences = {
   chartTemplateAutosave: false,
   showWicks: true,
   showCandleBorders: true,
-  showVolume: true,
   showGrid: true,
-  showWatermark: true,
   showCountdown: true,
   showOhlcLegend: true,
   challengeOverlay: false,
@@ -104,9 +121,7 @@ const BOOL_PREF_KEYS = [
   "stayInDrawingMode",
   "showWicks",
   "showCandleBorders",
-  "showVolume",
   "showGrid",
-  "showWatermark",
   "showCountdown",
   "showOhlcLegend",
   "challengeOverlay",
@@ -120,6 +135,12 @@ const BOOL_PREF_KEYS = [
 const STRING_PREF_KEYS = [
   "candleUpColor",
   "candleDownColor",
+  "candleBodyUpColor",
+  "candleBodyDownColor",
+  "candleBorderUpColor",
+  "candleBorderDownColor",
+  "candleWickUpColor",
+  "candleWickDownColor",
   "colorBackground",
   "colorGrid",
   "colorScaleText",
@@ -145,9 +166,7 @@ export const TEMPLATE_PREF_KEYS = [
   "overlayPositionsOnChart",
   "showWicks",
   "showCandleBorders",
-  "showVolume",
   "showGrid",
-  "showWatermark",
   "showCountdown",
   "showOhlcLegend",
   "challengeOverlay",
@@ -156,6 +175,12 @@ export const TEMPLATE_PREF_KEYS = [
   "challengeProfitTargetLine",
   "candleUpColor",
   "candleDownColor",
+  "candleBodyUpColor",
+  "candleBodyDownColor",
+  "candleBorderUpColor",
+  "candleBorderDownColor",
+  "candleWickUpColor",
+  "candleWickDownColor",
   "colorBackground",
   "colorGrid",
   "colorScaleText",
@@ -170,6 +195,54 @@ export const TEMPLATE_PREF_KEYS = [
 ] as const;
 
 export type TemplatePrefKey = (typeof TEMPLATE_PREF_KEYS)[number];
+
+/** Colors that follow the active drawing profile (Adi / Raven / Guest). */
+const ACCOUNT_COLOR_KEYS = [
+  "candleUpColor",
+  "candleDownColor",
+  "candleBodyUpColor",
+  "candleBodyDownColor",
+  "candleBorderUpColor",
+  "candleBorderDownColor",
+  "candleWickUpColor",
+  "candleWickDownColor",
+  "colorBackground",
+  "colorGrid",
+  "colorScaleText",
+  "colorCrosshair",
+  "colorBidLine",
+  "colorAskLine",
+  "colorPositionLong",
+  "colorPositionShort",
+  "colorOrderLine",
+  "colorTpLine",
+  "colorSlLine",
+] as const satisfies readonly (keyof ChartPreferences)[];
+
+type AccountColorKey = (typeof ACCOUNT_COLOR_KEYS)[number];
+type AccountColorOverrides = Partial<Record<AccountColorKey, string>>;
+
+function accountColorsKey(account: DrawingAccount): string {
+  return `oc_chart_colors_${account}`;
+}
+
+function readAccountColorOverrides(account: DrawingAccount): AccountColorOverrides {
+  const stored = safeStorage.getJSON<Record<string, unknown>>(accountColorsKey(account), {});
+  const colors: AccountColorOverrides = {};
+  for (const key of ACCOUNT_COLOR_KEYS) {
+    if (typeof stored[key] === "string") colors[key] = stored[key];
+  }
+  return colors;
+}
+
+function writeAccountColorOverrides(
+  account: DrawingAccount,
+  patch: AccountColorOverrides,
+): void {
+  if (Object.keys(patch).length === 0) return;
+  const stored = safeStorage.getJSON<Record<string, unknown>>(accountColorsKey(account), {});
+  safeStorage.setJSON(accountColorsKey(account), { ...stored, ...patch });
+}
 
 function toMagnetMode(input: string | undefined): MagnetMode | undefined {
   return input === "weak" || input === "strong" || input === "none" ? input : undefined;
@@ -202,7 +275,9 @@ function toStringArray(input: string | undefined, fallback: string[]): string[] 
   }
 }
 
-export function getChartPreferencesFromStorage(): ChartPreferences {
+export function getChartPreferencesFromStorage(
+  account: DrawingAccount = getDrawingAccount(),
+): ChartPreferences {
   const prefs = readTraderPrefs();
   const result = { ...DEFAULT_CHART_PREFS };
   for (const key of BOOL_PREF_KEYS) {
@@ -210,6 +285,11 @@ export function getChartPreferencesFromStorage(): ChartPreferences {
   }
   for (const key of STRING_PREF_KEYS) {
     result[key] = prefs[key] ?? DEFAULT_CHART_PREFS[key];
+  }
+  // Chart colors are per drawing profile; Guest gets its own local palette.
+  const accountColors = readAccountColorOverrides(account);
+  for (const key of ACCOUNT_COLOR_KEYS) {
+    if (accountColors[key] !== undefined) result[key] = accountColors[key];
   }
   // Migrate the old boolean magnet flag to the tri-state when unset.
   result.magnetMode =
@@ -220,15 +300,21 @@ export function getChartPreferencesFromStorage(): ChartPreferences {
 
 export function updateChartPreferences(patch: Partial<ChartPreferences>): TraderPrefs {
   const next: TraderPrefs = { ...readTraderPrefs() };
+  const colorPatch: AccountColorOverrides = {};
   for (const [key, value] of Object.entries(patch)) {
     if (value == null) continue;
-    // Strings store raw; booleans/arrays serialise to "true"/"false"/JSON —
-    // the exact formats toBool/toStringArray parse back.
-    next[key] = typeof value === "string" ? value : JSON.stringify(value);
+    if (ACCOUNT_COLOR_KEYS.includes(key as AccountColorKey) && typeof value === "string") {
+      colorPatch[key as AccountColorKey] = value;
+    } else {
+      // Strings store raw; booleans/arrays serialise to "true"/"false"/JSON —
+      // the exact formats toBool/toStringArray parse back.
+      next[key] = typeof value === "string" ? value : JSON.stringify(value);
+    }
   }
 
   const userId = useAuthStore.getState().user?.id;
   writeScopedTraderPrefs(next, userId);
+  writeAccountColorOverrides(getDrawingAccount(), colorPatch);
   dispatchChartPrefsUpdated();
   return next;
 }
@@ -239,17 +325,41 @@ export function notifyChartPreferencesUpdated(): void {
 
 export function useChartPreferences(): ChartPreferences {
   const userId = useAuthStore((s) => s.user?.id);
-  const [prefs, setPrefs] = useState<ChartPreferences>(() => getChartPreferencesFromStorage());
+  const drawingAccount = useDrawingAccount();
+  const [prefs, setPrefs] = useState<ChartPreferences>(() =>
+    getChartPreferencesFromStorage(drawingAccount),
+  );
 
   useEffect(() => {
-    const refresh = () => setPrefs(getChartPreferencesFromStorage());
+    const refresh = () => setPrefs(getChartPreferencesFromStorage(drawingAccount));
+    // The auth user and drawing profile resolve after first paint; re-read the
+    // scoped prefs so a stale read cannot leave colors/SNAP out of sync.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setPrefs(getChartPreferencesFromStorage(drawingAccount));
     window.addEventListener("storage", refresh);
     window.addEventListener(CHART_PREFS_UPDATED_EVENT, refresh);
     return () => {
       window.removeEventListener("storage", refresh);
       window.removeEventListener(CHART_PREFS_UPDATED_EVENT, refresh);
     };
-  }, [userId]);
+  }, [userId, drawingAccount]);
+
+  // One-shot drawing is the default. Older builds persisted the pencil-menu
+  // "stay in drawing mode" flag; clear that stale true once so a completed
+  // line/rectangle returns to the cursor instead of arming another placement.
+  // This runs after the listener above so the reset also refreshes this hook.
+  useEffect(() => {
+    const resetKey = "oc_one_shot_drawing_reset_v3";
+    try {
+      if (localStorage.getItem(resetKey) === "1") return;
+      localStorage.setItem(resetKey, "1");
+    } catch {
+      return;
+    }
+    if (getChartPreferencesFromStorage().stayInDrawingMode) {
+      updateChartPreferences({ stayInDrawingMode: false });
+    }
+  }, []);
 
   return prefs;
 }

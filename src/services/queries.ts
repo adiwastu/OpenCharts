@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./api";
 import type { JournalEntriesResponse } from "./api/journal";
 import type { MarketDataCandlesPayload } from "./api/market-data";
+import type { ForexFactoryEvent } from "./news/forexfactory";
 import type {
   Candle,
   ClosedPosition,
@@ -121,6 +122,20 @@ export function useEconomicCalendar(currencies: string[]) {
     },
     enabled: currencies.length > 0,
     staleTime: 10 * 60_000, // refresh every 10min
+  });
+}
+
+/**
+ * The public ForexFactory calendar for the News tab. One shared query: the
+ * right-panel and bottom-panel News tabs render the same week.
+ */
+export function useForexFactoryEvents() {
+  return useQuery<ForexFactoryEvent[]>({
+    queryKey: ["forexfactoryEvents"] as const,
+    queryFn: () => api.getForexFactoryEvents(),
+    staleTime: 5 * 60_000,
+    refetchInterval: 10 * 60_000,
+    retry: 1,
   });
 }
 

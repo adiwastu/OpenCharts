@@ -49,7 +49,6 @@ export function Chart() {
       onTogglePlugin={t.togglePlugin}
       accountEquity={t.account?.equity ?? t.account?.balance ?? 0}
       accountId={t.activeAccountId}
-      onQuickOrder={t.quickOrder}
       onClearDrawings={t.clearDrawings}
       onClearIndicators={t.clearIndicators}
     />

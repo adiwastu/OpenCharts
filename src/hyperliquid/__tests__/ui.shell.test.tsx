@@ -36,6 +36,7 @@ describe("chooseAdapter", () => {
     expect(chooseAdapter({ VITE_ADAPTER: "hyperliquid" })).toBe("hyperliquid");
     expect(chooseAdapter({ VITE_ADAPTER: "demo", VITE_HL_BUILDER_ADDRESS: "0x3333333333333333333333333333333333333333" })).toBe("demo");
     expect(chooseAdapter({ VITE_ADAPTER: "Binance" })).toBe("binance");
+    expect(chooseAdapter({ VITE_ADAPTER: "ctrader" })).toBe("ctrader");
     expect(chooseAdapter({ VITE_ADAPTER: "nonsense" })).toBe("demo");
   });
 });

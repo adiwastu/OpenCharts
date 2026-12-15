@@ -3,7 +3,6 @@ import { api } from "./api.ts";
 import { wsClient } from "./ws.ts";
 import type { Account, Order, Position, Symbol, User } from "./schemas.ts";
 import { safeStorage } from "../lib/safe-storage.ts";
-import { isHyperliquidMode } from "../hyperliquid/ui/mode.ts";
 
 type LoginMfaResponse = {
   mfaRequired: true;
@@ -389,13 +388,15 @@ export const useTradingStore = create<TradingState>((set, get) => ({
   loadSymbols: async () => {
     const symbols = await api.getSymbols();
     set({ symbols });
-    // Hyperliquid has no demo "BTCUSD": land on a real market (prefer BTC) once symbols load.
-    if (isHyperliquidMode() && symbols.length > 0) {
-      const cur = get().selectedSymbol;
-      if (!symbols.some((x) => x.name === cur)) {
-        const pick = symbols.find((x) => x.name === "BTC") ?? symbols[0];
-        if (pick) get().setSelectedSymbol(pick.name);
-      }
+    // The starting selection is the demo's "BTCUSD", and nothing chooses one
+    // before this runs. Unless the session already has, land on a real market:
+    // prefer BTC, as Hyperliquid names it, else the first symbol listed — which
+    // is how an adapter says what it wants charted first. The demo and the
+    // Binance example both list BTCUSD first, so for them nothing changes.
+    const current = get().selectedSymbol;
+    if (symbols.length > 0 && (current === "BTCUSD" || !symbols.some((x) => x.name === current))) {
+      const pick = symbols.find((x) => x.name === "BTC") ?? symbols[0];
+      if (pick) get().setSelectedSymbol(pick.name);
     }
   },
 

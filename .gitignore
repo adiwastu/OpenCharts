@@ -11,3 +11,16 @@ playwright-report
 test-results
 dist-lib
 *.tgz
+
+# cTrader price bridge credentials (examples/ctrader-adapter) — never commit
+examples/ctrader-adapter/ctrader-credentials.json
+
+# Cloudflare Workers deploy state (examples/ctrader-adapter/feed-worker)
+.wrangler
+
+# local worker secrets for wrangler dev
+dev.vars
+
+.dev.vars*
+!.dev.vars.example
+!.env.example

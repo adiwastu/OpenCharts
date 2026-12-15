@@ -48,15 +48,19 @@ const RESET_BY_TAB: Partial<Record<TabId, Partial<ChartPreferences>>> = {
   appearance: {
     showWicks: true,
     showCandleBorders: true,
-    showVolume: true,
     showGrid: true,
-    showWatermark: true,
     showCountdown: true,
     showOhlcLegend: true,
   },
   colors: {
     candleUpColor: "",
     candleDownColor: "",
+    candleBodyUpColor: "",
+    candleBodyDownColor: "",
+    candleBorderUpColor: "",
+    candleBorderDownColor: "",
+    candleWickUpColor: "",
+    candleWickDownColor: "",
     colorBackground: "",
     colorGrid: "",
     colorScaleText: "",
@@ -131,14 +135,17 @@ function ColorSwatch({
   value,
   fallback,
   onChange,
+  title,
 }: {
   value: string;
   fallback: string;
   onChange: (v: string) => void;
+  title?: string;
 }) {
   return (
     <input
       type="color"
+      title={title}
       value={value || fallback}
       onChange={(e) => onChange(e.target.value)}
       className="h-6 w-8 cursor-pointer rounded-full border border-border bg-transparent p-0"
@@ -183,8 +190,8 @@ function ColorPairRow({
   b,
 }: {
   label: string;
-  a: { value: string; fallback: string; onChange: (v: string) => void };
-  b: { value: string; fallback: string; onChange: (v: string) => void };
+  a: { value: string; fallback: string; onChange: (v: string) => void; title?: string };
+  b: { value: string; fallback: string; onChange: (v: string) => void; title?: string };
 }) {
   return (
     <div className="flex items-center justify-between gap-4 py-2">
@@ -218,29 +225,13 @@ function AppearanceTab({ prefs }: { prefs: ChartPreferences }) {
       />
       <SectionTitle>Chart elements</SectionTitle>
       <ToggleRow
-        label="Volume"
-        hint="Histogram at the bottom of the chart"
-        checked={prefs.showVolume}
-        onChange={(v) => set({ showVolume: v })}
-      />
-      <ToggleRow
         label="Grid lines"
         checked={prefs.showGrid}
         onChange={(v) => set({ showGrid: v })}
       />
       <ToggleRow
-        label="Symbol watermark"
-        checked={prefs.showWatermark}
-        onChange={(v) => set({ showWatermark: v })}
-      />
-      <ToggleRow
-        label="Candle countdown"
-        hint="Time remaining until the bar closes"
-        checked={prefs.showCountdown}
-        onChange={(v) => set({ showCountdown: v })}
-      />
-      <ToggleRow
-        label="OHLC legend"
+        label="OHLC in snapshots"
+        hint="Show the open, high, low and close in saved chart images"
         checked={prefs.showOhlcLegend}
         onChange={(v) => set({ showOhlcLegend: v })}
       />
@@ -342,18 +333,54 @@ function ColorsTab({ prefs, isDark }: { prefs: ChartPreferences; isDark: boolean
       <LineColorRows prefs={prefs} theme={theme} />
       <SectionTitle>Candles</SectionTitle>
       <ColorPairRow
-        label="Candle body, border &amp; wick"
+        label="Body"
         a={{
-          value: prefs.candleUpColor,
-          fallback: theme.up,
-          onChange: (v) => set({ candleUpColor: v }),
+          value: prefs.candleBodyUpColor,
+          fallback: prefs.candleUpColor || theme.candleBodyUp,
+          onChange: (v) => set({ candleBodyUpColor: v }),
+          title: "Up candle body",
         }}
         b={{
-          value: prefs.candleDownColor,
-          fallback: theme.down,
-          onChange: (v) => set({ candleDownColor: v }),
+          value: prefs.candleBodyDownColor,
+          fallback: prefs.candleDownColor || theme.candleBodyDown,
+          onChange: (v) => set({ candleBodyDownColor: v }),
+          title: "Down candle body",
         }}
       />
+      <ColorPairRow
+        label="Borders"
+        a={{
+          value: prefs.candleBorderUpColor,
+          fallback: prefs.candleUpColor || theme.candleBorderUp,
+          onChange: (v) => set({ candleBorderUpColor: v }),
+          title: "Up candle border",
+        }}
+        b={{
+          value: prefs.candleBorderDownColor,
+          fallback: prefs.candleDownColor || theme.candleBorderDown,
+          onChange: (v) => set({ candleBorderDownColor: v }),
+          title: "Down candle border",
+        }}
+      />
+      <ColorPairRow
+        label="Wicks"
+        a={{
+          value: prefs.candleWickUpColor,
+          fallback: prefs.candleUpColor || theme.candleWickUp,
+          onChange: (v) => set({ candleWickUpColor: v }),
+          title: "Up candle wick",
+        }}
+        b={{
+          value: prefs.candleWickDownColor,
+          fallback: prefs.candleDownColor || theme.candleWickDown,
+          onChange: (v) => set({ candleWickDownColor: v }),
+          title: "Down candle wick",
+        }}
+      />
+      <p className="mt-1 text-[10px] leading-relaxed text-muted-foreground">
+        Left swatch is the up candle, right is down. An older all-in-one candle colour still
+        applies until you change a part here.
+      </p>
     </div>
   );
 }
@@ -555,21 +582,29 @@ export function ChartSettingsDialog(props: ChartSettingsDialogProps) {
           </div>
         </div>
         {/* Footer */}
-        <div className="flex items-center justify-between border-t border-border px-3 py-2">
-          {resetPayload ? (
-            <button
-              onClick={() => updateChartPreferences(resetPayload)}
-              className="flex items-center gap-1.5 text-[11px] text-muted-foreground hover:text-foreground"
+        <div className="flex items-center justify-between gap-2 border-t border-border px-3 py-2">
+          <div className="flex min-w-0 items-center gap-3">
+            {resetPayload ? (
+              <button
+                onClick={() => updateChartPreferences(resetPayload)}
+                className="flex shrink-0 items-center gap-1.5 text-[11px] text-muted-foreground hover:text-foreground"
+              >
+                <RotateCcw className="h-3 w-3" />
+                Reset to defaults
+              </button>
+            ) : null}
+            <a
+              href="https://www.tradingview.com/"
+              target="_blank"
+              rel="noreferrer"
+              className="truncate text-[10px] text-muted-foreground/70 hover:text-muted-foreground"
             >
-              <RotateCcw className="h-3 w-3" />
-              Reset to defaults
-            </button>
-          ) : (
-            <span />
-          )}
+              Charts by TradingView
+            </a>
+          </div>
           <button
             onClick={close}
-            className="rounded bg-secondary px-3 py-1 text-xs text-foreground hover:bg-secondary/70"
+            className="shrink-0 rounded bg-secondary px-3 py-1 text-xs text-foreground hover:bg-secondary/70"
           >
             Ok
           </button>

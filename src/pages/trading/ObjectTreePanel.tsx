@@ -14,11 +14,16 @@ import {
   X,
 } from "lucide-react";
 import { cn } from "../../lib/utils.ts";
-import type { DrawingLine } from "./constants.ts";
+import type { DrawingLine, Timeframe } from "./constants.ts";
+import {
+  drawingTimeframeLabel,
+  isDrawingVisibleOnTimeframe,
+} from "./drawingVisibility.ts";
 
 const TYPE_META: Record<string, { icon: LucideIcon; label: string }> = {
   trendline: { icon: TrendingUp, label: "Trendline" },
   horizontal: { icon: Minus, label: "Horizontal" },
+  "horizontal-ray": { icon: Minus, label: "Horizontal Ray" },
   fibonacci: { icon: Layers, label: "Fibonacci" },
   rectangle: { icon: Square, label: "Rectangle" },
   position: { icon: TrendingUp, label: "Position" },
@@ -81,13 +86,15 @@ function ObjectTreeRow({
 }) {
   const meta = TYPE_META[d.type] ?? { icon: Minus, label: d.type };
   const Icon = meta.icon;
-  const tfOnly = d.visibility === "tf" && d.createdTf !== currentTf;
+  const tfHidden = !d.hidden && !isDrawingVisibleOnTimeframe(d, currentTf as Timeframe);
+  const tfScope = drawingTimeframeLabel(d);
   return (
     <div
+      title={tfHidden ? `Hidden on ${currentTf} — click to edit visibility` : undefined}
       className={cn(
         "group flex items-center gap-1.5 px-2 py-1 rounded text-xs",
         selected ? "bg-primary/15" : "hover:bg-secondary",
-        (d.hidden || tfOnly) && "opacity-50",
+        (d.hidden || tfHidden) && "opacity-50",
       )}
     >
       <button
@@ -99,7 +106,7 @@ function ObjectTreeRow({
         <Icon className="h-3 w-3 shrink-0 text-muted-foreground" />
         <span className="flex-1 truncate">
           {meta.label} {d.price.toFixed(pipDigits)}
-          {tfOnly && <span className="ml-1 text-[9px] text-muted-foreground">({d.createdTf})</span>}
+          {tfScope && <span className="ml-1 text-[9px] text-muted-foreground">({tfScope})</span>}
         </span>
       </button>
       <div className="hidden group-hover:flex items-center">
@@ -116,12 +123,14 @@ function ObjectTreeRow({
       >
         {d.hidden ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
       </RowIconButton>
-      <RowIconButton
-        title={d.locked ? "Unlock" : "Lock"}
-        onClick={() => onUpdate({ ...d, locked: !d.locked })}
-      >
-        {d.locked ? <Lock className="h-3 w-3" /> : <LockOpen className="h-3 w-3" />}
-      </RowIconButton>
+      {d.alertDelivery !== "bot" && (
+        <RowIconButton
+          title={d.locked ? "Unlock" : "Lock"}
+          onClick={() => onUpdate({ ...d, locked: !d.locked })}
+        >
+          {d.locked ? <Lock className="h-3 w-3" /> : <LockOpen className="h-3 w-3" />}
+        </RowIconButton>
+      )}
       <RowIconButton title="Delete" onClick={() => onRemove(d.id)}>
         <Trash2 className="h-3 w-3" />
       </RowIconButton>

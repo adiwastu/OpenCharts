@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { BookOpen, Clock, Globe, History, Newspaper, TrendingUp } from "lucide-react";
+import { BookOpen, Clock, Globe, History, Newspaper, TrendingUp, X } from "lucide-react";
 import { useAuthStore } from "../../services/store.tsx";
 import { useTradingStore } from "../../services/store.tsx";
 import {
@@ -16,13 +16,14 @@ import type {
 import type { Account, ClosedPosition, Order, Position } from "../../services/schemas.ts";
 import { Button } from "../../components/ui/button.tsx";
 import { TradeJournalPanel } from "../../components/TradingDialogs.tsx";
+import { ForexFactoryNews } from "../../components/ForexFactoryNews.tsx";
 import {
   TradingViewEconomicCalendar,
   isTradingViewAllowed,
 } from "../../components/TradingViewWidgets.tsx";
 import { toast } from "../../services/toast.ts";
 import { formatCurrency, formatNumber, formatDate, cn, pnlClass } from "../../lib/utils.ts";
-import { MOCK_EVENTS, MOCK_NEWS } from "./constants.ts";
+import { MOCK_EVENTS } from "./constants.ts";
 import { PositionsTable } from "./PositionsTable.tsx";
 import { OrdersTable } from "./OrdersTable.tsx";
 import { computeLivePnl, computeLivePrice } from "../../lib/livePnl.ts";
@@ -61,6 +62,8 @@ export interface BottomPanelProps {
   onDeleteJournal: (id: string) => void;
   height?: number;
   isFeedConnected?: boolean;
+  /** Desktop close button; the panel stays visible on small screens. */
+  onClose?: () => void;
 }
 
 export function BottomPanel({
@@ -80,6 +83,7 @@ export function BottomPanel({
   onDeleteJournal,
   height = 220,
   isFeedConnected = true,
+  onClose,
 }: BottomPanelProps) {
   const isDemo = useAuthStore((s) => s.isDemo);
   const cancelOrder = useCancelOrder();
@@ -205,69 +209,99 @@ export function BottomPanel({
     { key: "calendar", label: "Calendar", icon: Globe },
     { key: "news", label: "News", icon: Newspaper },
   ];
-  // The calendar and news tabs are sample data; a live broker must not show it.
+  // The calendar tab can fall back to sample data; a live broker must not show it.
+  // Broker mode keeps only News; Hyperliquid mode never wanted either.
   const visibleTabs = isHyperliquidMode()
     ? tabs.filter((t) => t.key !== "calendar" && t.key !== "news")
-    : tabs;
+    : tabs.filter((t) => t.key === "news");
+  // A persisted/hand-built tab can be outside the visible set (for example
+  // the broker-only News tab in Hyperliquid mode); fall back to the first tab.
+  const activeTab = visibleTabs.some((t) => t.key === tab)
+    ? tab
+    : (visibleTabs[0]?.key ?? tab);
+  const singleTab = visibleTabs.length === 1 ? visibleTabs[0] : null;
+  const SingleTabIcon = singleTab?.icon;
 
   return (
     <div
       className="border-t border-border flex flex-col shrink-0 bg-card max-h-[150px] md:max-h-none"
       style={{ height }}
     >
-      {/* Tab bar */}
-      <div className="flex items-center gap-0.5 px-2 py-1 border-b border-border bg-secondary text-xs overflow-x-auto no-scrollbar">
-        {visibleTabs.map((t) => (
-          <button
-            key={t.key}
-            onClick={() => onTabChange(t.key)}
-            className={cn(
-              "flex items-center gap-1 px-2.5 py-1 rounded shrink-0 whitespace-nowrap",
-              tab === t.key
-                ? "bg-card text-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            <t.icon className="h-3 w-3" />
-            <span className="hidden md:inline">{t.label}</span>
-            {t.count !== undefined && t.count > 0 && (
-              <span className="bg-primary text-primary-foreground rounded-full px-1.5 text-[9px]">
-                {t.count}
+      {/* Header */}
+      <div className="flex items-center justify-between gap-1 border-b border-border bg-secondary text-xs">
+        <div className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto px-2 py-1 no-scrollbar">
+          {singleTab && SingleTabIcon ? (
+            <div className="flex items-center gap-1.5 rounded px-1.5 py-1 font-medium text-foreground">
+              <SingleTabIcon className="h-3 w-3" />
+              {singleTab.label}
+            </div>
+          ) : (
+            visibleTabs.map((t) => (
+              <button
+                key={t.key}
+                onClick={() => onTabChange(t.key)}
+                className={cn(
+                  "flex items-center gap-1 px-2.5 py-1 rounded shrink-0 whitespace-nowrap",
+                  activeTab === t.key
+                    ? "bg-card text-foreground shadow-sm"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                <t.icon className="h-3 w-3" />
+                <span className="hidden md:inline">{t.label}</span>
+                {t.count !== undefined && t.count > 0 && (
+                  <span className="bg-primary text-primary-foreground rounded-full px-1.5 text-[9px]">
+                    {t.count}
+                  </span>
+                )}
+              </button>
+            ))
+          )}
+
+          {activeTab === "positions" && openPositions.length > 0 && (
+            <div className="ml-auto flex items-center gap-2">
+              <span className={cn("font-mono text-xs font-semibold", pnlClass(totalPnl))}>
+                P&L: {totalPnl >= 0 ? "+" : ""}
+                {formatCurrency(totalPnl)}
+              </span>
+              <Button
+                variant="destructive"
+                size="sm"
+                onClick={handleCloseAll}
+                className="text-[10px] h-5"
+                disabled={closeAllPositions.isPending || isDemo || !isFeedConnected}
+              >
+                Close All
+              </Button>
+            </div>
+          )}
+
+          {activeAccount &&
+            (activeTab === "positions" ||
+              activeTab === "orders" ||
+              activeTab === "history") &&
+            !(activeTab === "positions" && openPositions.length > 0) && (
+              <span className="ml-auto text-[10px] text-muted-foreground font-mono px-2">
+                {activeAccount.label || accountId?.slice(0, 8)}
               </span>
             )}
+        </div>
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            title="Close panel"
+            aria-label="Close panel"
+            className="mr-1 hidden h-6 w-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-card hover:text-foreground md:flex"
+          >
+            <X className="h-3.5 w-3.5" />
           </button>
-        ))}
-
-        {tab === "positions" && openPositions.length > 0 && (
-          <div className="ml-auto flex items-center gap-2">
-            <span className={cn("font-mono text-xs font-semibold", pnlClass(totalPnl))}>
-              P&L: {totalPnl >= 0 ? "+" : ""}
-              {formatCurrency(totalPnl)}
-            </span>
-            <Button
-              variant="destructive"
-              size="sm"
-              onClick={handleCloseAll}
-              className="text-[10px] h-5"
-              disabled={closeAllPositions.isPending || isDemo || !isFeedConnected}
-            >
-              Close All
-            </Button>
-          </div>
         )}
-
-        {activeAccount &&
-          (tab === "positions" || tab === "orders" || tab === "history") &&
-          !(tab === "positions" && openPositions.length > 0) && (
-            <span className="ml-auto text-[10px] text-muted-foreground font-mono px-2">
-              {activeAccount.label || accountId?.slice(0, 8)}
-            </span>
-          )}
       </div>
 
       {/* Content */}
       <div className="flex-1 overflow-auto">
-        {tab === "positions" && (
+        {activeTab === "positions" && (
           <PositionsTable
             positions={openPositions}
             onClose={handleClosePosition}
@@ -276,7 +310,7 @@ export function BottomPanel({
             onSelectSymbol={onSelectPositionSymbol}
           />
         )}
-        {tab === "orders" && (
+        {activeTab === "orders" && (
           <OrdersTable
             orders={pendingOrders}
             onCancel={handleCancel}
@@ -284,8 +318,8 @@ export function BottomPanel({
             onSelectSymbol={onSelectOrderSymbol}
           />
         )}
-        {tab === "history" && <TradeHistoryTable accountId={accountId} />}
-        {tab === "journal" && (
+        {activeTab === "history" && <TradeHistoryTable accountId={accountId} />}
+        {activeTab === "journal" && (
           <TradeJournalPanel
             entries={journalEntries}
             isLoading={journalLoading}
@@ -310,8 +344,8 @@ export function BottomPanel({
             onDeleteEntry={onDeleteJournal}
           />
         )}
-        {tab === "calendar" && <EconomicCalendar />}
-        {tab === "news" && <NewsFeed />}
+        {activeTab === "calendar" && <EconomicCalendar />}
+        {activeTab === "news" && <ForexFactoryNews />}
       </div>
     </div>
   );
@@ -546,33 +580,3 @@ function EconomicCalendar() {
   );
 }
 
-// ── News Feed ────────────────────────────────────────────────
-function NewsFeed() {
-  const impactStyle = {
-    bullish: "text-buy",
-    bearish: "text-sell",
-    neutral: "text-muted-foreground",
-  };
-
-  return (
-    <div className="divide-y divide-border/30">
-      <div className="px-3 py-1.5 bg-secondary/40 text-[10px] text-muted-foreground flex items-center gap-1.5">
-        <span className="font-medium uppercase tracking-wide">Sample data</span>
-        <span>— OpenCharts ships no news feed; connect a provider to make this live.</span>
-      </div>
-      {MOCK_NEWS.map((item, i) => (
-        <div key={i} className="px-3 py-2 hover:bg-secondary/30 cursor-pointer">
-          <div className="flex items-center gap-2 text-[10px] text-muted-foreground mb-0.5">
-            <span>{item.time}</span>
-            <span className="text-muted-foreground">|</span>
-            <span>{item.source}</span>
-            <span className={cn("font-semibold", impactStyle[item.impact])}>
-              {item.impact.toUpperCase()}
-            </span>
-          </div>
-          <p className="text-xs leading-snug">{item.title}</p>
-        </div>
-      ))}
-    </div>
-  );
-}

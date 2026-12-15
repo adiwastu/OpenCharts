@@ -4,6 +4,8 @@ import fs from "fs";
 import path from "path";
 import { buildCsp, buildHeadersFile, extraConnectFromEnv } from "./src/hyperliquid/compliance/csp.ts";
 
+import { cloudflare } from "@cloudflare/vite-plugin";
+
 /**
  * Production-only security headers. The strict CSP is injected as a <meta> tag
  * (so it also applies on hosts that cannot set headers) and a matching
@@ -43,7 +45,9 @@ export default defineConfig({
   // GitHub Pages serves a project site from /<repo>/, so the demo workflow sets
   // BASE_PATH. Local builds and self-hosting stay at the domain root.
   base: process.env.BASE_PATH ?? "/",
-  plugins: [react(), securityHeaders()],
+  // VITE_NO_CF=1 opts out of the Workers runtime in environments where
+  // workerd cannot create its state directories (sandboxed Windows).
+  plugins: [react(), securityHeaders(), ...(process.env.VITE_NO_CF === "1" ? [] : [cloudflare()])],
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),
@@ -77,6 +81,32 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
+      // ForexFactory's public calendar feed has no CORS headers, so the app
+      // always reads it through a same-origin path. Production uses the
+      // Cloudflare Worker; dev goes straight to the feed.
+      "/api/news": {
+        target: "https://alert.hotland3x3.my.id",
+        changeOrigin: true,
+        rewrite: () => "/news/forexfactory",
+      },
+      // Cracked Alert working-orders feed + alert create/cancel. In production
+      // the Cloudflare Worker proxies these paths (see
+      // examples/ctrader-adapter/feed-worker); in dev go straight to the bot.
+      "/api/alerts/create": {
+        target: "https://alert.hotland3x3.my.id",
+        changeOrigin: true,
+        rewrite: (route) => route.replace(/^\/api\/alerts\/create/, "/alerts"),
+      },
+      "/api/alerts/cancel": {
+        target: "https://alert.hotland3x3.my.id",
+        changeOrigin: true,
+        rewrite: (route) => route.replace(/^\/api\/alerts\/cancel/, "/alerts/cancel"),
+      },
+      "/api/alerts": {
+        target: "https://alert.hotland3x3.my.id",
+        changeOrigin: true,
+        rewrite: (route) => route.replace(/^\/api\/alerts/, ""),
+      },
       "/api": {
         target: "http://localhost:3000",
         changeOrigin: true,
@@ -85,6 +115,11 @@ export default defineConfig({
         target: "ws://localhost:3000",
         ws: true,
       },
+    },
+    watch: {
+      // Atomic-save temp files (`.File.tsx.<pid>.<uuid>.tmpdir/`) are held
+      // locked by their writer; watching one crashes the server on EBUSY.
+      ignored: ["**/.*.tmpdir/**", "**/*.tmp"],
     },
   },
 });

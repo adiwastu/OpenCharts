@@ -82,7 +82,8 @@ a theme, a bug report or a docs fix — see
 - Candlestick chart powered by [`lightweight-charts`](https://github.com/tradingview/lightweight-charts) v4 with custom plugins.
 - Timeframes **1m → 1w** (1m, 5m, 15m, 30m, 1h, 4h, 1d, 1w), up to 1000 bars per
   timeframe (fewer where the exchange has less history, e.g. 461 weekly bars).
-- Volume histogram, OHLC legend, live bid/ask price lines, crosshair and bar countdown.
+- Volume histogram, live bid/ask price lines and crosshair. OHLC values are included
+  in saved chart snapshots.
 - Toggleable chart plugins: crosshair highlight, session highlighting, session
   breaks, bands indicator, OHLCV tooltip and delta (multi-touch) tooltip.
 - Chart settings dialog, right-click context menu, per-symbol preferences and
@@ -93,10 +94,13 @@ SMA, EMA, RSI, MACD, Bollinger Bands, ATR, Stochastic and VWAP, added from the
 toolbar and removable individually or in bulk from the chart context menu.
 
 ### ✏️ Drawing tools
-- Draggable, hideable tool rail grouped into **Lines** (trend line, ray, extended
-  line, horizontal, vertical, parallel channel), **Fibonacci** (retracement,
-  extension), **Shapes** (rectangle, ellipse, triangle, arrow), **Trade**
-  (long position, short position, measure) and **Text**.
+- Draggable, hideable tool rail showing every tool directly, split by section:
+  **Lines** (trend line, ray, extended line, horizontal, vertical, parallel channel),
+  **Fibonacci** (retracement, extension), **Shapes** (rectangle, ellipse, triangle,
+  arrow), **Trade** (long position, short position, measure) and **Text**.
+- FXReplay-style position boxes with target/stop/entry draggers, a centred
+  P&L/R:R card and target/stop pills. Position dragging is free-hand — it does
+  not snap to OHLC levels or nearby anchors (other drawings keep their magnet).
 - Position tools show risk, R:R and position size against live account equity;
   trend lines show Δprice / Δ% / bar count while being drawn or selected.
 - Per-object styling (color, width, line style, labels) with a TradingView-style
@@ -104,9 +108,12 @@ toolbar and removable individually or in bulk from the chart context menu.
   angle snapping and multi-select, and keyboard shortcuts (`Alt+H`, `Alt+T`,
   `Alt+F`, `Alt+R`, `Alt+M`).
 - An **object tree** panel to select, toggle and delete drawings.
-- **Line-cross alerts**: enable an alert on a horizontal line or trend line and
-  the chart fires an in-session toast + sound when the mid price crosses it
-  (in-session only — nothing is persisted or delivered offline).
+- **Alerts**: right-click a price and choose a price alert or candle-close
+  alert. The alert is created on the Cracked Alert bot with the same `--all`
+  semantics, so it broadcasts to every subscribed chat and fires once through
+  Telegram, even when the tab is closed. The chart line is a locked visual
+  marker; deleting the line cancels the bot alert. Legacy in-session
+  line-cross alerts still fire locally.
 - Drawings persist per symbol in `localStorage` and survive reloads.
 
 ### 📋 Watchlist · DOM · order ticket
@@ -226,7 +233,7 @@ marketing copy:
 | Limit / stop orders | **Rest as PENDING** until a tick crosses their trigger, then fill — limits at their price or better, stops at the market that triggered them |
 | Order modify / cancel | Real, and restricted to pending orders |
 | Order validation | Real — quantity, price, side, stop placement, protective-level side and free margin are all checked, with the reason surfaced in a toast |
-| News tab | **Placeholder headlines**, labelled "Sample data" in the UI and attributed to no real outlet |
+| News tab | ForexFactory's public weekly economic calendar, fetched through a same-origin proxy. This week only, shown in the viewer's timezone, with forecast and previous values |
 | Economic calendar tab & technical-analysis gauge | TradingView embed widgets — real data, loaded from TradingView's CDN. The calendar has a toggle to a **sample** table, labelled as such |
 | Trade journal | **Working** — entries persist to `localStorage`, scoped per account |
 | Session replay | **Working** — plays the bundled 1m history for the charted symbol with play/pause/speed/seek |
@@ -777,7 +784,7 @@ nothing. The Hyperliquid adapter is not part of the npm package's core entry; on
   the platform fee.
 - Third-party (HIP-3) markets carry a risk badge. Stocks, forex and commodities show an informational note
   outside their usual hours: trading stays available, but the price follows an oracle that can be stale.
-- Sample-data panels (news, calendar) and the simulated depth ladder are not shown.
+- Sample-data panels (calendar) and the simulated depth ladder are not shown.
 
 ## Adding instruments
 
@@ -849,10 +856,11 @@ and Vitest.
   same symbol coexist rather than netting off.
 - **Crypto-only demo symbols** out of the box (the data source is Binance). Wire
   your own adapter for FX, futures or equities.
-- **No news or sentiment integration.** The News tab shows labelled sample
-  items. Components that fabricated market analysis — a sentiment gauge and
-  "STRONG BUY" trade signals derived from a hash of the symbol name — were
-  deleted rather than left for someone to wire up.
+- **No headlines wire or sentiment integration.** The News tab shows
+  ForexFactory's public economic calendar, not news stories. Components that
+  fabricated market analysis — a sentiment gauge and "STRONG BUY" trade signals
+  derived from a hash of the symbol name — were deleted rather than left for
+  someone to wire up.
 - **Replay covers roughly the last 16 hours.** The session buffer is the bundled
   1m history for the charted symbol, so picking an earlier date reports an empty
   session rather than inventing data.

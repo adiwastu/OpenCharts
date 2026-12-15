@@ -92,10 +92,13 @@ function appendAxisViews(
   selectedIds: ReadonlySet<string>,
   source: DrawingsPrimitive,
 ): void {
-  if (d.type === "horizontal") {
+  if (d.type === "horizontal" || d.type === "horizontal-ray") {
     views.push(new PriceAxisLabelView(source, d.price, d.color));
     return;
   }
+  // Phone charts are already narrow; selected anchor labels stack over the
+  // live price label and the time axis. The drawing itself + handles are enough.
+  if (typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches) return;
   if (!selectedIds.has(d.id)) return;
   if (Number.isFinite(d.price)) views.push(new PriceAxisLabelView(source, d.price, d.color));
   if (d.price2 != null) views.push(new PriceAxisLabelView(source, d.price2, d.color));
@@ -147,8 +150,13 @@ export class DrawingsPrimitive extends PluginBase {
 
   /** Account context the position tool reads for its $-risk / size readout. */
   drawInfo(): DrawCtxInfo {
+    const data = this.series.data();
+    const last = data[data.length - 1];
+    const currentPrice =
+      last && "close" in last && typeof last.close === "number" ? last.close : 0;
     return {
       accountEquity: this._accountEquity,
+      currentPrice,
       priceFormat: (p: number) => this.series.priceFormatter().format(p),
     };
   }
@@ -177,7 +185,9 @@ export class DrawingsPrimitive extends PluginBase {
 
   resolveEntries(): ResolvedEntry[] {
     const ctx = makeResolveCtx(this.chart, this.series, this._intervalSec);
-    const entries = this._drawings.map((d) => resolveEntry(d, ctx, this._stateFor(d.id)));
+    const entries = this._drawings.map((d) =>
+      resolveEntry(d, ctx, this._stateFor(d.id), this._hoveredId === d.id),
+    );
     if (this._preview) entries.push(resolveEntry(this._preview, ctx, "preview"));
     return entries;
   }

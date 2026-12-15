@@ -1,16 +1,15 @@
 import { useCallback, useRef, useState } from "react";
-import { MobileAccountBar, MobileTradingPanel } from "../components/MobileTradingPanel.tsx";
-import { NewsFeed as MarketNewsFeed } from "../components/TradingPowerFeatures.tsx";
 import { TradingViewTechnicalAnalysis } from "../components/TradingViewWidgets.tsx";
 import type { IndicatorType } from "../lib/indicators.ts";
 import { safeStorage } from "../lib/safe-storage.ts";
-import type { PlaceOrderInput } from "../services/schemas.ts";
-import { updateChartPreferences } from "../hooks/useChartPreferences.ts";
 import { useTradingStore } from "../services/store.tsx";
+import { isHyperliquidMode } from "../hyperliquid/ui/mode.ts";
 import { useTerminal } from "../terminal/use-terminal.ts";
 import { BottomPanel } from "./trading/BottomPanel.tsx";
 import { ChartPanel } from "./trading/ChartPanel.tsx";
-import { ChartToolbar } from "./trading/ChartToolbar.tsx";
+import { CrackedAlertEmbed } from "./trading/CrackedAlertEmbed.tsx";
+import { NewsSidePanel } from "./trading/NewsSidePanel.tsx";
+import { ChartToolbar, type RightPanelId } from "./trading/ChartToolbar.tsx";
 import { REPLAY_ENABLED } from "./trading/constants.ts";
 import { DOMPanel } from "./trading/DOMPanel.tsx";
 import { MarketClosedBanner } from "./trading/MarketClosedBanner.tsx";
@@ -64,11 +63,11 @@ export function TradingPage() {
     clearDrawings,
     undoDrawing,
     redoDrawing,
+    canUndoDrawing,
     activeAccountId,
     account,
     positions,
     orders,
-    positionPnl,
     chartPositions,
     chartOrders,
     isFeedConnected,
@@ -78,8 +77,6 @@ export function TradingPage() {
     toggleSoundMute,
     onOrderSuccess,
     requestOrderConfirmation: setConfirmOrder,
-    submitOrderDirect,
-    quickOrder: handleQuickOrder,
     modifyPositionLevels: handleChartModifyPosition,
     editPosition: setModifyingPosition,
     editOrder: setModifyingOrder,
@@ -94,12 +91,28 @@ export function TradingPage() {
   const [showIndicatorMenu, setShowIndicatorMenu] = useState(false);
   const [bottomTab, setBottomTab] = useState<
     "positions" | "orders" | "history" | "journal" | "calendar" | "news"
-  >("positions");
-  const [rightPanel, setRightPanel] = useState<
-    "order" | "dom" | "watchlist" | "news" | "tv-analysis"
-  >("order");
-  const [showRightPanel, setShowRightPanel] = useState(true);
-  const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
+  >(() => (isHyperliquidMode() ? "positions" : "news"));
+  const [rightPanel, setRightPanel] = useState<RightPanelId>(() =>
+    isHyperliquidMode() ? "order" : "cracked-alert",
+  );
+  const [showRightPanel, setShowRightPanel] = useState(false);
+  const [showBottomPanel, setShowBottomPanel] = useState(false);
+  const screenshotCaptureRef = useRef<(() => Promise<void>) | null>(null);
+
+  const handleRightPanel = useCallback((panel: RightPanelId) => {
+    setRightPanel(panel);
+    setShowRightPanel(true);
+  }, []);
+  const toggleBottomPanel = useCallback(() => setShowBottomPanel((v) => !v), []);
+  const handleScreenshotReady = useCallback(
+    (capture: (() => Promise<void>) | null) => {
+      screenshotCaptureRef.current = capture;
+    },
+    [],
+  );
+  const handleScreenshot = useCallback(async () => {
+    await screenshotCaptureRef.current?.();
+  }, []);
 
   // ── Vertical resize: chart vs bottom panel ──
   const [bottomPanelHeight, setBottomPanelHeight] = useState(() => {
@@ -155,18 +168,45 @@ export function TradingPage() {
   );
   const ticks = useTradingStore((s) => s.ticks);
 
+  // The positions/orders/news dock: small screens keep it under the chart, and
+  // a desktop with the right panel toggled off gets it back there too.
+  const bottomDock = (
+    <>
+      {/* ── Resize Handle ── */}
+      <div
+        onMouseDown={handleResizeStart}
+        onTouchStart={handleResizeStart}
+        className="hidden md:flex h-1.5 shrink-0 cursor-row-resize items-center justify-center hover:bg-primary/20 active:bg-primary/30 transition-colors group border-t border-border bg-secondary/40 touch-none"
+      >
+        <div className="w-8 h-0.5 rounded-full bg-border group-hover:bg-primary/50 transition-colors" />
+      </div>
+      <BottomPanel
+        tab={bottomTab}
+        onTabChange={setBottomTab}
+        positions={positions}
+        orders={orders}
+        accountId={activeAccountId}
+        onModifyPosition={setModifyingPosition}
+        onModifyOrder={setModifyingOrder}
+        onSelectPositionSymbol={setSelectedSymbol}
+        onSelectOrderSymbol={setSelectedSymbol}
+        height={bottomPanelHeight}
+        isFeedConnected={isFeedConnected}
+        journalEntries={journalEntries}
+        journalLoading={journalLoading}
+        onCreateJournal={createJournal}
+        onUpdateJournal={updateJournal}
+        onDeleteJournal={deleteJournal}
+        onClose={() => setShowBottomPanel(false)}
+      />
+    </>
+  );
+
   return (
 
     <div className="flex flex-col h-full overflow-hidden">
       {/* ── Mobile Account Bar (small screens only) ────── */}
-      <div className="md:hidden">
-        <MobileAccountBar
-          balance={account?.balance ?? 0}
-          equity={account?.equity ?? account?.balance ?? 0}
-          margin={account?.margin ?? 0}
-          pnl={positionPnl}
-        />
-      </div>
+      {/* Top toolbar */}
 
       {/* ── Top Toolbar ──────────────────────────────────── */}
       <ChartToolbar
@@ -180,13 +220,15 @@ export function TradingPage() {
         showIndicatorMenu={showIndicatorMenu}
         onToggleIndicatorMenu={() => setShowIndicatorMenu((v) => !v)}
         drawingTool={drawingTool}
-        onDrawingTool={setDrawingTool}
         drawings={drawings}
         onClearDrawings={clearDrawings}
         rightPanel={rightPanel}
-        onRightPanel={setRightPanel}
+        onRightPanel={handleRightPanel}
         showRightPanel={showRightPanel}
         onToggleRightPanel={() => setShowRightPanel((v) => !v)}
+        showBottomPanel={showBottomPanel}
+        onToggleBottomPanel={toggleBottomPanel}
+        onScreenshot={handleScreenshot}
         tick={tick}
         symbolInfo={symbolInfo}
         isReplaying={isReplaying}
@@ -197,10 +239,6 @@ export function TradingPage() {
         onSetPlugins={handleSetPlugins}
         magnetMode={chartPrefs.magnetMode}
         onCycleMagnet={cycleMagnetMode}
-        stayInDrawingMode={chartPrefs.stayInDrawingMode}
-        onToggleStayInDrawingMode={() =>
-          updateChartPreferences({ stayInDrawingMode: !chartPrefs.stayInDrawingMode })
-        }
       />
 
       <MarketClosedBanner symbolInfo={symbolInfo} />
@@ -226,8 +264,8 @@ export function TradingPage() {
               onDrawingToolSelect={setDrawingTool}
               onUndoDrawing={undoDrawing}
               onRedoDrawing={redoDrawing}
+              canUndoDrawing={canUndoDrawing}
               magnetMode={chartPrefs.magnetMode}
-              stayInDrawingMode={chartPrefs.stayInDrawingMode}
               positions={chartPositions}
               orders={chartOrders}
               tick={replayCandles ? undefined : tick}
@@ -241,7 +279,7 @@ export function TradingPage() {
               onTogglePlugin={handleTogglePlugin}
               accountEquity={account?.equity ?? account?.balance ?? 0}
               accountId={activeAccountId}
-              onQuickOrder={handleQuickOrder}
+              onScreenshotReady={handleScreenshotReady}
               onClearDrawings={clearDrawings}
               onClearIndicators={handleClearIndicators}
             />
@@ -252,39 +290,17 @@ export function TradingPage() {
             <ReplayScrubber accountId={activeAccountId} />
           )}
 
-          {/* ── Resize Handle ── */}
-          <div
-            onMouseDown={handleResizeStart}
-            onTouchStart={handleResizeStart}
-            className="hidden md:flex h-1.5 cursor-row-resize items-center justify-center hover:bg-primary/20 active:bg-primary/30 transition-colors group border-t border-border bg-secondary/40 touch-none"
-          >
-            <div className="w-8 h-0.5 rounded-full bg-border group-hover:bg-primary/50 transition-colors" />
-          </div>
-
-          {/* Bottom Panel (Positions / Orders / Journal / Calendar / News) */}
-          <BottomPanel
-            tab={bottomTab}
-            onTabChange={setBottomTab}
-            positions={positions}
-            orders={orders}
-            accountId={activeAccountId}
-            onModifyPosition={setModifyingPosition}
-            onModifyOrder={setModifyingOrder}
-            onSelectPositionSymbol={setSelectedSymbol}
-            onSelectOrderSymbol={setSelectedSymbol}
-            height={bottomPanelHeight}
-            isFeedConnected={isFeedConnected}
-            journalEntries={journalEntries}
-            journalLoading={journalLoading}
-            onCreateJournal={createJournal}
-            onUpdateJournal={updateJournal}
-            onDeleteJournal={deleteJournal}
-          />
+          {/* Bottom dock: hidden by default on mobile too, toggled by the News button */}
+          <div className={showBottomPanel ? undefined : "hidden"}>{bottomDock}</div>
         </div>
 
         {/* Right Panel */}
         {showRightPanel && (
           <div className="hidden md:flex w-full md:w-[280px] xl:w-[320px] border-t md:border-t-0 md:border-l border-border flex-col bg-card overflow-hidden shrink-0 md:max-h-none">
+            {rightPanel === "cracked-alert" && !isHyperliquidMode() && (
+              <CrackedAlertEmbed />
+            )}
+            {rightPanel === "news" && <NewsSidePanel />}
             {rightPanel === "order" && (
               <OrderPanel
                 symbol={selectedSymbol}
@@ -313,11 +329,6 @@ export function TradingPage() {
                 isFeedConnected={isFeedConnected}
               />
             )}
-            {rightPanel === "news" && (
-              <div className="flex-1 overflow-y-auto p-2 space-y-2">
-                <MarketNewsFeed symbol={selectedSymbol} />
-              </div>
-            )}
             {rightPanel === "tv-analysis" && (
               <div className="flex-1 overflow-hidden">
                 <TradingViewTechnicalAnalysis
@@ -329,58 +340,6 @@ export function TradingPage() {
                 />
               </div>
             )}
-          </div>
-        )}
-      </div>
-
-      {/* ── Mobile Trading Panel (small screens only) ──── */}
-      <div className="md:hidden">
-        {!mobilePanelOpen && (
-          <button
-            onClick={() => setMobilePanelOpen(true)}
-            className="fixed bottom-20 right-4 z-40 bg-primary text-primary-foreground rounded-full w-14 h-14 flex items-center justify-center shadow-lg active:scale-95 transition-transform"
-          >
-            <span className="text-2xl font-bold">$</span>
-          </button>
-        )}
-        {mobilePanelOpen && (
-          <div className="fixed inset-x-0 bottom-0 z-50 max-h-[70vh] overflow-y-auto bg-card border-t border-border rounded-t-2xl shadow-2xl safe-area-bottom">
-            <div className="flex justify-center py-1">
-              <button
-                onClick={() => setMobilePanelOpen(false)}
-                className="w-10 h-1.5 rounded-full bg-muted-foreground/30"
-              />
-            </div>
-            <MobileTradingPanel
-              symbol={selectedSymbol}
-              bid={tick?.bid}
-              ask={tick?.ask}
-              positions={positions || []}
-              onPlaceOrder={(order) => {
-                if (oneClick) {
-                  void submitOrderDirect({
-                    ...order,
-                    accountId: activeAccountId!,
-                  } as PlaceOrderInput)
-                    .then(onOrderSuccess)
-                    .catch(() => {
-                      // Already reported by submitOrderDirect.
-                    });
-                  setMobilePanelOpen(false);
-                  return;
-                }
-                setConfirmOrder({
-                  ...(order as PlaceOrderInput),
-                  accountId: activeAccountId!,
-                  _submit: () =>
-                    submitOrderDirect({
-                      ...order,
-                      accountId: activeAccountId!,
-                    } as PlaceOrderInput),
-                });
-                setMobilePanelOpen(false);
-              }}
-            />
           </div>
         )}
       </div>

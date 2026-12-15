@@ -10,6 +10,12 @@ import type {
   UpdateJournalEntryInput,
 } from "./api/journal.ts";
 import type { MarketDataCandlesPayload } from "./api/market-data.ts";
+import {
+  cancelBotAlert as cancelBotAlertRequest,
+  createBotAlert as createBotAlertRequest,
+} from "./bot-alerts.ts";
+import { fetchForexFactoryEvents } from "./news/forexfactory.ts";
+import type { BotAlertCancelInput, BotAlertInput } from "../pages/trading/alerts.ts";
 import * as replay from "./replay.ts";
 import type { Account, Candle, Order, PlaceOrderInput, Position, Symbol } from "./schemas.ts";
 
@@ -83,36 +89,54 @@ async function writeJSON(key: string, value: unknown): Promise<void> {
 const DRAW_KEY = (symbol: string) => `oc_drawings_${symbol}`;
 const JOURNAL_KEY = "oc_journal_entries";
 
+// Drawing edits can arrive in bursts (marquee delete, group move). Every write
+// is read-modify-write on one localStorage key, so serialise them or the last
+// writer wins and the rest of a multi-selection is silently restored.
+let chartDrawingWriteQueue: Promise<unknown> = Promise.resolve();
+function enqueueChartDrawingWrite<T>(task: () => Promise<T>): Promise<T> {
+  const run = chartDrawingWriteQueue.then(task, task);
+  chartDrawingWriteQueue = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
+
 const chartDrawings = {
   list: async (symbol: string): Promise<DrawingLine[]> => {
     const list = await readJSON<DrawingLine[]>(DRAW_KEY(symbol), []);
     return Array.isArray(list) ? list : [];
   },
-  save: async (symbol: string, _timeframe: string, drawing: DrawingLine) => {
-    const list = (await chartDrawings.list(symbol)).filter((d) => d.id !== drawing.id);
-    list.push(drawing);
-    await writeJSON(DRAW_KEY(symbol), list);
-    return { saved: true };
-  },
-  remove: async (drawingId: string) => {
-    // Drawing ids are unique across symbols, so the owning list is unknown
-    // without checking each one.
-    const symbols = await api.getSymbols();
-    for (const symbol of symbols) {
-      const list = await chartDrawings.list(symbol.name);
-      if (list.some((d) => d.id === drawingId)) {
-        await writeJSON(
-          DRAW_KEY(symbol.name),
-          list.filter((d) => d.id !== drawingId),
-        );
+  save: async (symbol: string, _timeframe: string, drawing: DrawingLine) =>
+    enqueueChartDrawingWrite(async () => {
+      const list = await chartDrawings.list(symbol);
+      const index = list.findIndex((d) => d.id === drawing.id);
+      if (index >= 0) list[index] = drawing;
+      else list.push(drawing);
+      await writeJSON(DRAW_KEY(symbol), list);
+      return { saved: true };
+    }),
+  remove: async (drawingId: string) =>
+    enqueueChartDrawingWrite(async () => {
+      // Drawing ids are unique across symbols, so the owning list is unknown
+      // without checking each one.
+      const symbols = await api.getSymbols();
+      for (const symbol of symbols) {
+        const list = await chartDrawings.list(symbol.name);
+        if (list.some((d) => d.id === drawingId)) {
+          await writeJSON(
+            DRAW_KEY(symbol.name),
+            list.filter((d) => d.id !== drawingId),
+          );
+        }
       }
-    }
-    return { deleted: true };
-  },
-  clear: async (symbol: string) => {
-    await writeJSON(DRAW_KEY(symbol), []);
-    return { cleared: true };
-  },
+      return { deleted: true };
+    }),
+  clear: async (symbol: string) =>
+    enqueueChartDrawingWrite(async () => {
+      await writeJSON(DRAW_KEY(symbol), []);
+      return { cleared: true };
+    }),
 };
 
 // ── Derived responses ─────────────────────────────────────
@@ -222,6 +246,21 @@ export const api = {
   /** No calendar provider in the contract; hosts render their own if they have one. */
   getEconomicCalendar: (_currencies: string[], _from?: string, _to?: string) =>
     Promise.resolve([]),
+
+  /**
+   * This week's economic calendar from ForexFactory, via the same-origin
+   * proxy. The feed is public and read-only; it is not part of the adapter
+   * contract because only the hosted terminal renders it.
+   */
+  getForexFactoryEvents: () => fetchForexFactoryEvents(),
+
+  /**
+   * Create/cancel a Telegram alert on the Cracked Alert bot. The bot owns
+   * the alert and delivers it through its normal notifier; the chart line
+   * is only the visual marker.
+   */
+  createBotAlert: (input: BotAlertInput) => createBotAlertRequest(input),
+  cancelBotAlert: (input: BotAlertCancelInput) => cancelBotAlertRequest(input),
 
   // ── Accounts ──
   // These are `async` so a missing gateway (or a throwing one) rejects rather

@@ -25,6 +25,12 @@ interface ImportMetaEnv {
   readonly VITE_CSP_ALLOW_TRADINGVIEW?: string;
   /** Legacy demo-backend base URL (non-Hyperliquid builds). */
   readonly VITE_API_URL?: string;
+  /**
+   * Where the cTrader price bridge (examples/ctrader-adapter) listens. Empty
+   * means this origin, i.e. the dev-server proxy. Loopback only — and never a
+   * credential: those stay with the bridge.
+   */
+  readonly VITE_CTRADER_FEED_URL?: string;
 }
 
 interface GoogleAccountsId {

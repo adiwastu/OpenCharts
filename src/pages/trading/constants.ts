@@ -19,12 +19,20 @@ export const CHART_COLORS = {
     crosshair: "#555c68",
     up: "#0ecb81",
     down: "#f6465d",
+    candleBodyUp: "#0ecb81",
+    candleBodyDown: "#f6465d",
+    candleBorderUp: "#0ecb81",
+    candleBorderDown: "#f6465d",
+    candleWickUp: "#0ecb81",
+    candleWickDown: "#f6465d",
     volumeUp: "rgba(14, 203, 129, 0.18)",
     volumeDown: "rgba(246, 70, 93, 0.18)",
-    bidLine: "#0ecb81",
-    askLine: "#f6465d",
-    bidLabelBg: "#0ecb81",
-    askLabelBg: "#f6465d",
+    bidLine: "rgba(148, 163, 184, 0.28)",
+    askLine: "rgba(148, 163, 184, 0.28)",
+    bidLabelBg: "#3a4150",
+    askLabelBg: "#3a4150",
+    bidLabelText: "#d7dbe3",
+    askLabelText: "#d7dbe3",
     watermark: "rgba(255, 255, 255, 0.03)",
     lastPriceUp: "#0ecb81",
     lastPriceDown: "#f6465d",
@@ -41,12 +49,22 @@ export const CHART_COLORS = {
     crosshair: "#999",
     up: "#0ecb81",
     down: "#f6465d",
+    // Light defaults: hollow white up candles, solid black down candles.
+    // Body, border and wick stay separate so each can be overridden.
+    candleBodyUp: "#ffffff",
+    candleBodyDown: "#000000",
+    candleBorderUp: "#000000",
+    candleBorderDown: "#000000",
+    candleWickUp: "#000000",
+    candleWickDown: "#000000",
     volumeUp: "rgba(14, 203, 129, 0.25)",
     volumeDown: "rgba(246, 70, 93, 0.25)",
-    bidLine: "#0ecb81",
-    askLine: "#f6465d",
-    bidLabelBg: "#0ecb81",
-    askLabelBg: "#f6465d",
+    bidLine: "rgba(107, 114, 128, 0.25)",
+    askLine: "rgba(107, 114, 128, 0.25)",
+    bidLabelBg: "#e5e7eb",
+    askLabelBg: "#e5e7eb",
+    bidLabelText: "#4b5563",
+    askLabelText: "#4b5563",
     watermark: "rgba(0, 0, 0, 0.03)",
     lastPriceUp: "#0ecb81",
     lastPriceDown: "#f6465d",
@@ -76,7 +94,16 @@ export interface ChartColorOverrides {
   colorOrderLine: string;
   colorTpLine: string;
   colorSlLine: string;
-  /** Candle body colors (also drive wicks/borders unless overridden). */
+  /** Body fill; empty = the legacy single candle colour, else the theme. */
+  candleBodyUpColor: string;
+  candleBodyDownColor: string;
+  /** Border stroke; empty = the legacy single candle colour, else the theme. */
+  candleBorderUpColor: string;
+  candleBorderDownColor: string;
+  /** Wick stroke; empty = the legacy single candle colour, else the theme. */
+  candleWickUpColor: string;
+  candleWickDownColor: string;
+  /** Legacy one-colour-for-everything candle setting, kept for saved prefs. */
   candleUpColor: string;
   candleDownColor: string;
 }
@@ -93,17 +120,39 @@ const COLOR_OVERRIDE_MAP: ReadonlyArray<[keyof ChartColorOverrides, keyof ChartC
   ["colorOrderLine", "orderLine"],
   ["colorTpLine", "tpLine"],
   ["colorSlLine", "slLine"],
-  ["candleUpColor", "up"],
-  ["candleDownColor", "down"],
+  // Legacy first, then the split body colours override it for the body only.
+  ["candleUpColor", "candleBodyUp"],
+  ["candleDownColor", "candleBodyDown"],
+  ["candleBodyUpColor", "candleBodyUp"],
+  ["candleBodyDownColor", "candleBodyDown"],
+  ["candleBorderUpColor", "candleBorderUp"],
+  ["candleBorderDownColor", "candleBorderDown"],
+  ["candleWickUpColor", "candleWickUp"],
+  ["candleWickDownColor", "candleWickDown"],
 ];
 
 /** Theme colors with the user's non-empty overrides applied on top. */
-export function mergeChartColors(theme: ChartColors, overrides: ChartColorOverrides): ChartColors {
+export function mergeChartColors(
+  theme: ChartColors,
+  overrides: Partial<ChartColorOverrides>,
+): ChartColors {
   const merged = { ...theme };
   for (const [overrideKey, themeKey] of COLOR_OVERRIDE_MAP) {
     const value = overrides[overrideKey];
     if (value) merged[themeKey] = value;
   }
+
+  // Border and wick fall back to the legacy single candle colour when one is
+  // saved, otherwise to the theme default for that part. They deliberately do
+  // not follow a body-only override; the three parts are independent now.
+  const legacyUp = overrides.candleUpColor;
+  const legacyDown = overrides.candleDownColor;
+  merged.candleBorderUp = overrides.candleBorderUpColor || legacyUp || theme.candleBorderUp;
+  merged.candleBorderDown =
+    overrides.candleBorderDownColor || legacyDown || theme.candleBorderDown;
+  merged.candleWickUp = overrides.candleWickUpColor || legacyUp || theme.candleWickUp;
+  merged.candleWickDown = overrides.candleWickDownColor || legacyDown || theme.candleWickDown;
+
   return merged;
 }
 
@@ -117,6 +166,7 @@ export type DrawingTool =
   | "none"
   | "trendline"
   | "horizontal"
+  | "horizontal-ray"
   | "fibonacci"
   | "rectangle"
   | "vertical"
@@ -168,10 +218,15 @@ export interface DrawingLine {
   hidden?: boolean;
   /** Render order — higher draws on top. Defaults to creation order. */
   zIndex?: number;
-  /** Timeframe the drawing was created on (used by visibility "tf"). */
+  /** Timeframe the drawing was created on (used by legacy visibility "tf"). */
   createdTf?: string;
-  /** "all" (default) shows on every timeframe; "tf" only on createdTf. */
+  /** Legacy: "all" (default) shows on every timeframe; "tf" only on createdTf. */
   visibility?: "all" | "tf";
+  /**
+   * Explicit per-timeframe visibility chosen in Drawing settings. When present
+   * it overrides the legacy visibility/createdTf pair. Undefined/empty = all.
+   */
+  visibleTimeframes?: Timeframe[];
   // ── Styling depth (Tier 4) ──
   /** Fill colour for shapes / channel / fib bands (defaults to `color`). */
   fillColor?: string;
@@ -203,9 +258,22 @@ export interface DrawingLine {
   /** % of account equity risked — drives size/$ readout (default 1). */
   riskPct?: number;
   // ── Price alerts on lines ──
-  /** When set, the platform alerts when price crosses this line. */
+  /** When set, this line carries an alert. */
   alertEnabled?: boolean;
   alertMessage?: string;
+  /**
+   * Where the alert lives. Omitted = legacy in-browser alert; "bot" = the
+   * Telegram alert created through the bot API, with the line as its marker.
+   */
+  alertDelivery?: "local" | "bot";
+  /** "price" (touch) or "candle" (closed-bar close above/below). */
+  alertKind?: "price" | "candle";
+  /** Bot timeframe for candle alerts, e.g. "M15". */
+  alertTimeframe?: string;
+  /** Candle-close direction. */
+  alertDirection?: "above" | "below";
+  /** Bot alert id, used to cancel the server-side alert when the line goes. */
+  remoteAlertId?: string;
 }
 
 /** Swatch palette for the floating drawing toolbar (TradingView-style). */
@@ -334,53 +402,3 @@ export const MOCK_EVENTS: EconomicEvent[] = [
   },
 ];
 
-export interface NewsItem {
-  time: string;
-  title: string;
-  source: string;
-  impact: "bullish" | "bearish" | "neutral";
-}
-
-/**
- * Placeholder headlines for the News tab. OpenCharts ships no news feed, so
- * these exist only to show the panel's shape — they carry a "Sample" source
- * rather than a real outlet's name, and the tab labels them as sample data.
- */
-export const MOCK_NEWS: NewsItem[] = [
-  {
-    time: "2m ago",
-    title: "Fed signals potential rate cut in September meeting",
-    source: "Sample",
-    impact: "bullish",
-  },
-  {
-    time: "15m ago",
-    title: "EUR/USD breaks above key resistance at 1.0950",
-    source: "Sample",
-    impact: "bullish",
-  },
-  {
-    time: "32m ago",
-    title: "Oil prices surge on OPEC+ production cut extension",
-    source: "Sample",
-    impact: "neutral",
-  },
-  {
-    time: "1h ago",
-    title: "Bank of Japan maintains ultra-loose monetary policy",
-    source: "Sample",
-    impact: "bearish",
-  },
-  {
-    time: "2h ago",
-    title: "US Treasury yields climb ahead of jobs data",
-    source: "Sample",
-    impact: "bearish",
-  },
-  {
-    time: "3h ago",
-    title: "Gold hits record high amid geopolitical tensions",
-    source: "Sample",
-    impact: "bullish",
-  },
-];

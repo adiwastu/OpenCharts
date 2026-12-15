@@ -72,6 +72,7 @@ export interface TerminalContextValue {
   clearDrawings: () => void;
   undoDrawing: () => void;
   redoDrawing: () => void;
+  canUndoDrawing: boolean;
 
   // Account and trading
   activeAccountId: string | null;
@@ -91,7 +92,6 @@ export interface TerminalContextValue {
   onOrderSuccess: () => void;
   requestOrderConfirmation: (order: NonNullable<ConfirmOrderState>) => void;
   submitOrderDirect: (input: PlaceOrderInput) => Promise<Order>;
-  quickOrder: (side: "BUY" | "SELL", type: "LIMIT" | "STOP", price: number) => void;
   modifyPositionLevels: (
     positionId: string,
     mods: { takeProfit?: number | null; stopLoss?: number | null },

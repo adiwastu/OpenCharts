@@ -1,12 +1,16 @@
 import {
   Bell,
+  Check,
+  ChevronRight,
   ChevronsDown,
   ChevronsUp,
   Copy,
   GripVertical,
+  LayoutTemplate,
   Lock,
   LockOpen,
   type LucideIcon,
+  Magnet,
   Settings2,
   Trash2,
   X,
@@ -18,15 +22,25 @@ import { cn } from "../../lib/utils.ts";
 import {
   DRAWING_COLORS,
   DRAWING_WIDTHS,
+  TIMEFRAMES,
   type DrawingLine,
   type DrawingLineStyle,
+  type Timeframe,
 } from "./constants.ts";
+import { drawingTimeframes } from "./drawingVisibility.ts";
 import {
+  applyDrawingTemplate,
   type DrawingTemplate,
   getTemplates,
   saveTemplate,
   setTypeDefault,
+  templateFields,
 } from "./drawingStyles.ts";
+import {
+  type PositionSnapLevel,
+  POSITION_SNAP_LEVELS,
+  positionSnapLabel,
+} from "./positionSnap.ts";
 
 // ── Floating toolbar (TradingView-style) shown while a drawing is selected ──
 
@@ -161,7 +175,7 @@ export function DrawingFloatingToolbar({
 }: DrawingToolbarProps) {
   const patch = (p: Partial<DrawingLine>) => onUpdate({ ...drawing, ...p });
   return (
-    <div className="absolute top-2 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1 px-2 py-1 rounded-lg bg-card border border-border shadow-xl">
+    <div className="absolute top-2 left-1/2 z-20 hidden -translate-x-1/2 items-center gap-1 rounded-lg border border-border bg-card px-2 py-1 shadow-xl md:flex">
       <ColorSwatches current={drawing.color} onPick={(color) => patch({ color })} />
       <Divider />
       <WidthButtons current={drawing.width ?? 2} onPick={(width) => patch({ width })} />
@@ -171,14 +185,24 @@ export function DrawingFloatingToolbar({
         onPick={(lineStyle) => patch({ lineStyle })}
       />
       <Divider />
-      <IconButton
-        title={drawing.locked ? "Unlock" : "Lock"}
-        active={drawing.locked}
-        onClick={() => patch({ locked: !drawing.locked })}
-      >
-        {drawing.locked ? <Lock className="h-3.5 w-3.5" /> : <LockOpen className="h-3.5 w-3.5" />}
-      </IconButton>
-      {(drawing.type === "horizontal" || drawing.type === "trendline") && (
+      {drawing.alertDelivery === "bot" ? (
+        <span
+          title="Locked to the Telegram alert target"
+          className="flex h-6 w-6 items-center justify-center text-muted-foreground"
+        >
+          <Lock className="h-3.5 w-3.5" />
+        </span>
+      ) : (
+        <IconButton
+          title={drawing.locked ? "Unlock" : "Lock"}
+          active={drawing.locked}
+          onClick={() => patch({ locked: !drawing.locked })}
+        >
+          {drawing.locked ? <Lock className="h-3.5 w-3.5" /> : <LockOpen className="h-3.5 w-3.5" />}
+        </IconButton>
+      )}
+      {(drawing.type === "horizontal" || drawing.type === "trendline") &&
+        drawing.alertDelivery !== "bot" && (
         <IconButton
           title={drawing.alertEnabled ? "Remove price alert" : "Add price alert"}
           active={drawing.alertEnabled}
@@ -187,9 +211,11 @@ export function DrawingFloatingToolbar({
           <Bell className="h-3.5 w-3.5" />
         </IconButton>
       )}
-      <IconButton title="Clone" onClick={onClone}>
-        <Copy className="h-3.5 w-3.5" />
-      </IconButton>
+      {drawing.alertDelivery !== "bot" && (
+        <IconButton title="Clone" onClick={onClone}>
+          <Copy className="h-3.5 w-3.5" />
+        </IconButton>
+      )}
       <IconButton title="Settings" onClick={onOpenSettings}>
         <Settings2 className="h-3.5 w-3.5" />
       </IconButton>
@@ -376,14 +402,22 @@ function CoordinateInputs({
   patch: (p: Partial<DrawingLine>) => void;
 }) {
   const isPos = drawing.type === "position";
+  const isBotAlert = drawing.alertDelivery === "bot";
   return (
     <>
-      <NumRow
-        label={isPos ? "Entry" : "Price"}
-        value={drawing.price}
-        onChange={(price) => patch({ price })}
-      />
-      {drawing.price2 != null && !isPos && (
+      {isBotAlert ? (
+        <p className="rounded border border-border bg-secondary/40 px-2 py-1.5 text-[10px] leading-relaxed text-muted-foreground">
+          Price is locked to the Telegram alert target. Delete the line and create a new alert to
+          change it.
+        </p>
+      ) : (
+        <NumRow
+          label={isPos ? "Entry" : "Price"}
+          value={drawing.price}
+          onChange={(price) => patch({ price })}
+        />
+      )}
+      {drawing.price2 != null && !isPos && !isBotAlert && (
         <NumRow label="Price 2" value={drawing.price2} onChange={(price2) => patch({ price2 })} />
       )}
       {isPos && (
@@ -586,6 +620,9 @@ function StyleTools({
   patch: (p: Partial<DrawingLine>) => void;
 }) {
   const [templates, setTemplates] = useState<DrawingTemplate[]>(() => getTemplates());
+  const applicableTemplates = templates.filter(
+    (template) => !template.types || template.types.includes(drawing.type),
+  );
   const btn = "px-2 py-1 rounded text-xs bg-secondary hover:bg-secondary/70";
   return (
     <div className="space-y-2 pt-1 border-t border-border/60">
@@ -607,18 +644,18 @@ function StyleTools({
           Save template
         </button>
       </div>
-      {templates.length > 0 && (
+      {applicableTemplates.length > 0 && (
         <SettingsRow label="Template">
           <select
             value=""
             onChange={(e) => {
-              const t = templates.find((x) => x.name === e.target.value);
-              if (t) patch(t.style);
+              const t = applicableTemplates.find((x) => x.name === e.target.value);
+              if (t) patch(templateFields(t));
             }}
             className="bg-secondary text-xs rounded px-1.5 py-1 border border-border"
           >
             <option value="">Apply…</option>
-            {templates.map((t) => (
+            {applicableTemplates.map((t) => (
               <option key={t.name} value={t.name}>
                 {t.name}
               </option>
@@ -640,8 +677,28 @@ export function DrawingSettingsDialog({
   const patch = (p: Partial<DrawingLine>) => onUpdate({ ...drawing, ...p });
   const drag = useDragOffset();
   const isText = drawing.type === "text";
+  const scope = drawingTimeframes(drawing);
+  const selectedTimeframes: Timeframe[] =
+    scope === null ? [...TIMEFRAMES] : TIMEFRAMES.filter((tf) => scope.includes(tf));
+  const allTimeframes = selectedTimeframes.length === TIMEFRAMES.length;
+
+  const toggleTimeframe = (tf: Timeframe) => {
+    const next = selectedTimeframes.includes(tf)
+      ? selectedTimeframes.filter((t) => t !== tf)
+      : TIMEFRAMES.filter((t) => selectedTimeframes.includes(t) || t === tf);
+    if (next.length === 0) return;
+    patch({
+      visibleTimeframes: next.length === TIMEFRAMES.length ? undefined : next,
+      visibility: "all",
+    });
+  };
+
   return (
-    <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/40">
+    <div
+      role="dialog"
+      aria-label="Drawing settings"
+      className="absolute inset-0 z-30 flex items-center justify-center bg-black/40"
+    >
       <div
         className={cn(
           "rounded-lg bg-card border border-border shadow-2xl p-3 space-y-3",
@@ -675,22 +732,67 @@ export function DrawingSettingsDialog({
         <div className="pt-1 border-t border-border/60" />
         <CoordinateInputs drawing={drawing} patch={patch} />
 
-        <SettingsRow label="Visibility">
-          <select
-            value={drawing.visibility === "tf" ? "tf" : "all"}
-            onChange={(e) =>
-              patch(
-                e.target.value === "tf"
-                  ? { visibility: "tf", createdTf: drawing.createdTf ?? currentTf }
-                  : { visibility: "all" },
-              )
-            }
-            className="bg-secondary text-xs rounded px-1.5 py-1 border border-border"
-          >
-            <option value="all">All timeframes</option>
-            <option value="tf">Only {drawing.createdTf ?? currentTf}</option>
-          </select>
-        </SettingsRow>
+        {!isText && ["trendline", "horizontal", "rectangle"].includes(drawing.type) && (
+          <SettingsRow label="Label">
+            <input
+              value={drawing.text ?? ""}
+              onChange={(event) => patch({ text: event.target.value })}
+              placeholder="Optional label"
+              className="w-36 rounded border border-border bg-secondary px-1.5 py-1 text-xs"
+            />
+          </SettingsRow>
+        )}
+
+        <div>
+          <div className="mb-1 text-xs text-muted-foreground">Visible on</div>
+          <div className="grid grid-cols-3 gap-1">
+            <button
+              type="button"
+              onClick={() => patch({ visibleTimeframes: undefined, visibility: "all" })}
+              aria-pressed={allTimeframes}
+              title="Show on every timeframe"
+              className={cn(
+                "rounded border px-1 py-1 text-[10px] font-medium transition-colors",
+                allTimeframes
+                  ? "border-foreground bg-foreground text-background"
+                  : "border-border bg-secondary/60 text-muted-foreground hover:text-foreground",
+              )}
+            >
+              All
+            </button>
+            {TIMEFRAMES.map((tf) => {
+              const selected = selectedTimeframes.includes(tf);
+              const lastSelected = selected && selectedTimeframes.length === 1;
+              return (
+                <button
+                  key={tf}
+                  type="button"
+                  onClick={() => toggleTimeframe(tf)}
+                  disabled={lastSelected}
+                  aria-pressed={selected}
+                  title={
+                    lastSelected
+                      ? "Keep at least one timeframe visible"
+                      : selected
+                        ? `Hide on ${tf}`
+                        : `Show on ${tf}`
+                  }
+                  className={cn(
+                    "rounded border px-1 py-1 text-[10px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60",
+                    selected
+                      ? "border-foreground bg-foreground text-background"
+                      : "border-border bg-secondary/60 text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {tf}
+                </button>
+              );
+            })}
+          </div>
+          <p className="mt-1 text-[9px] leading-snug text-muted-foreground">
+            Chart is on {currentTf}. Hidden objects stay in the object tree.
+          </p>
+        </div>
 
         <StyleTools drawing={drawing} patch={patch} />
 
@@ -726,6 +828,9 @@ export interface DrawingContextMenuProps {
   x: number;
   y: number;
   onClose: () => void;
+  onUpdate: (d: DrawingLine) => void;
+  positionSnap?: PositionSnapLevel;
+  onSetPositionSnap?: (level: PositionSnapLevel) => void;
   onSettings: () => void;
   onDuplicate: () => void;
   onReorder: (dir: "front" | "back") => void;
@@ -765,6 +870,9 @@ export function DrawingContextMenu({
   x,
   y,
   onClose,
+  onUpdate,
+  positionSnap = "light",
+  onSetPositionSnap,
   onSettings,
   onDuplicate,
   onReorder,
@@ -772,7 +880,15 @@ export function DrawingContextMenu({
   onToggleAlert,
   onRemove,
 }: DrawingContextMenuProps) {
-  const canAlert = drawing.type === "horizontal" || drawing.type === "trendline";
+  const [showTemplates, setShowTemplates] = useState(false);
+  const [showSnap, setShowSnap] = useState(false);
+  const canAlert =
+    (drawing.type === "horizontal" || drawing.type === "trendline") &&
+    drawing.alertDelivery !== "bot";
+  const applicableTemplates = getTemplates().filter(
+    (template) => !template.types || template.types.includes(drawing.type),
+  );
+  const submenuRight = typeof window !== "undefined" && x > window.innerWidth - 360;
   const act = (fn: () => void) => () => {
     fn();
     onClose();
@@ -790,18 +906,125 @@ export function DrawingContextMenu({
         style={{ left: x, top: y }}
       >
         <MenuItem icon={Settings2} label="Settings" onClick={act(onSettings)} />
-        <MenuItem icon={Copy} label="Duplicate" onClick={act(onDuplicate)} />
+        <div
+          className="relative"
+          onMouseEnter={() => {
+            setShowTemplates(true);
+            setShowSnap(false);
+          }}
+          onMouseLeave={() => setShowTemplates(false)}
+        >
+          <button
+            type="button"
+            onClick={() => setShowTemplates(true)}
+            aria-haspopup="menu"
+            aria-expanded={showTemplates}
+            className="flex w-full items-center gap-2 px-3 py-1.5 text-xs hover:bg-secondary text-left"
+          >
+            <LayoutTemplate className="h-3.5 w-3.5 shrink-0" />
+            <span className="flex-1">Apply template</span>
+            <ChevronRight className="h-3 w-3 text-muted-foreground" />
+          </button>
+          {showTemplates && (
+            <div
+              role="menu"
+              className={cn(
+                "absolute top-0 z-50 max-h-72 w-52 overflow-y-auto rounded-md border border-border bg-card py-1 shadow-2xl",
+                submenuRight ? "right-full mr-1" : "left-full ml-1",
+              )}
+            >
+              <div className="px-3 py-1 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                Templates
+              </div>
+              {applicableTemplates.length === 0 ? (
+                <div className="px-3 py-2 text-xs text-muted-foreground">
+                  No templates for this object
+                </div>
+              ) : (
+                applicableTemplates.map((template) => (
+                  <button
+                    key={template.name}
+                    type="button"
+                    role="menuitem"
+                    onClick={act(() => onUpdate(applyDrawingTemplate(drawing, template)))}
+                    className="flex w-full flex-col gap-0.5 px-3 py-1.5 text-left hover:bg-secondary"
+                  >
+                    <span className="text-xs font-medium">{template.name}</span>
+                    <span className="text-[9px] text-muted-foreground">
+                      {template.visibleTimeframes?.join(" ") || "All timeframes"}
+                    </span>
+                  </button>
+                ))
+              )}
+            </div>
+          )}
+        </div>
+        {drawing.type === "position" && onSetPositionSnap && (
+          <div
+            className="relative"
+            onMouseEnter={() => {
+              setShowSnap(true);
+              setShowTemplates(false);
+            }}
+            onMouseLeave={() => setShowSnap(false)}
+          >
+            <button
+              type="button"
+              onClick={() => setShowSnap(true)}
+              aria-haspopup="menu"
+              aria-expanded={showSnap}
+              className="flex w-full items-center gap-2 px-3 py-1.5 text-xs hover:bg-secondary text-left"
+            >
+              <Magnet className="h-3.5 w-3.5 shrink-0" />
+              <span className="flex-1">Snap strength</span>
+              <span className="text-[10px] text-muted-foreground">
+                {positionSnapLabel(positionSnap)}
+              </span>
+              <ChevronRight className="h-3 w-3 text-muted-foreground" />
+            </button>
+            {showSnap && (
+              <div
+                role="menu"
+                className={cn(
+                  "absolute top-0 z-50 w-44 rounded-md border border-border bg-card py-1 shadow-2xl",
+                  submenuRight ? "right-full mr-1" : "left-full ml-1",
+                )}
+              >
+                <div className="px-3 py-1 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                  Handle snap
+                </div>
+                {POSITION_SNAP_LEVELS.map((option) => (
+                  <button
+                    key={option.id}
+                    type="button"
+                    role="menuitem"
+                    onClick={act(() => onSetPositionSnap(option.id))}
+                    className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs hover:bg-secondary"
+                  >
+                    <span className="flex-1">{option.label}</span>
+                    {positionSnap === option.id && <Check className="h-3.5 w-3.5" />}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+        {drawing.alertDelivery !== "bot" && (
+          <MenuItem icon={Copy} label="Duplicate" onClick={act(onDuplicate)} />
+        )}
         <MenuItem
           icon={ChevronsUp}
           label="Bring to front"
           onClick={act(() => onReorder("front"))}
         />
         <MenuItem icon={ChevronsDown} label="Send to back" onClick={act(() => onReorder("back"))} />
-        <MenuItem
-          icon={drawing.locked ? LockOpen : Lock}
-          label={drawing.locked ? "Unlock" : "Lock"}
-          onClick={act(onToggleLock)}
-        />
+        {drawing.alertDelivery !== "bot" && (
+          <MenuItem
+            icon={drawing.locked ? LockOpen : Lock}
+            label={drawing.locked ? "Unlock" : "Lock"}
+            onClick={act(onToggleLock)}
+          />
+        )}
         {canAlert && (
           <MenuItem
             icon={Bell}

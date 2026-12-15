@@ -1,19 +1,35 @@
 import {
-  ArrowDownToLine,
-  ArrowUpFromLine,
   Bell,
+  CandlestickChart,
+  ChevronLeft,
+  ChevronRight,
   ClipboardCopy,
   ListTree,
   RotateCcw,
   Settings,
+  SlidersHorizontal,
   Trash2,
 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "../../lib/utils.ts";
+import type { Timeframe } from "./constants.ts";
+import {
+  type BotAlertDirection,
+  type BotAlertKind,
+  botTimeframeLabel,
+  chartTimeframeToBot,
+} from "./alerts.ts";
 
 // ── Chart context menu (TradingView-style right-click menu) ──────────────────
 // Rendered by ChartPanel at the cursor position when the user right-clicks
 // empty chart space (right-clicks on a drawing open the drawing menu instead).
+
+export interface QuickAlertInput {
+  kind: BotAlertKind;
+  direction?: BotAlertDirection;
+  timeframe: string;
+  price: number;
+}
 
 export interface ChartContextMenuProps {
   x: number;
@@ -22,14 +38,16 @@ export interface ChartContextMenuProps {
   price: number | null;
   pipDigits: number;
   symbol: string;
-  tick?: { bid: number; ask: number };
+  timeframe: Timeframe;
   drawingsCount: number;
   indicatorsCount: number;
   onClose: () => void;
   onResetView: () => void;
   onCopyPrice: (price: number) => void;
-  onAddAlert?: (price: number) => void;
-  onQuickOrder?: (side: "BUY" | "SELL", type: "LIMIT" | "STOP", price: number) => void;
+  /** Quick alert from the submenu: already has a kind, timeframe and price. */
+  onQuickAlert: (input: QuickAlertInput) => void;
+  /** Open the full composer at the click position. */
+  onCustomizeAlert: (price: number, anchor: { x: number; y: number }) => void;
   onOpenObjectTree: () => void;
   onRemoveAllDrawings?: () => void;
   onClearIndicators?: () => void;
@@ -39,11 +57,15 @@ export interface ChartContextMenuProps {
 function MenuItem({
   icon,
   label,
+  hint,
+  chevron = false,
   onClick,
   danger = false,
 }: {
   icon?: ReactNode;
   label: string;
+  hint?: string;
+  chevron?: boolean;
   onClick: () => void;
   danger?: boolean;
 }) {
@@ -51,14 +73,22 @@ function MenuItem({
     <button
       onClick={onClick}
       className={cn(
-        "flex w-full items-center gap-2.5 px-3 py-1.5 text-left text-xs transition-colors",
+        "flex w-full items-start gap-2.5 px-3 py-1.5 text-left text-xs transition-colors",
         danger ? "text-red-400 hover:bg-red-500/10" : "text-foreground hover:bg-secondary",
       )}
     >
-      <span className="flex h-3.5 w-3.5 items-center justify-center text-muted-foreground">
+      <span className="mt-0.5 flex h-3.5 w-3.5 shrink-0 items-center justify-center text-muted-foreground">
         {icon}
       </span>
-      <span className="flex-1 truncate">{label}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate">{label}</span>
+        {hint && (
+          <span className="mt-0.5 block text-[10px] leading-snug text-muted-foreground">
+            {hint}
+          </span>
+        )}
+      </span>
+      {chevron && <ChevronRight className="mt-0.5 h-3 w-3 shrink-0 text-muted-foreground" />}
     </button>
   );
 }
@@ -67,61 +97,83 @@ function Separator() {
   return <div className="my-1 border-t border-border" />;
 }
 
-/** A resting order below the ask buys cheaper (limit); above it is a breakout stop. */
-function buyOrderType(price: number, ask: number): "LIMIT" | "STOP" {
-  return price <= ask ? "LIMIT" : "STOP";
-}
-
-/** A resting order above the bid sells dearer (limit); below it is a breakdown stop. */
-function sellOrderType(price: number, bid: number): "LIMIT" | "STOP" {
-  return price >= bid ? "LIMIT" : "STOP";
-}
-
-function TradeSection({
+function AlertMenu({
   price,
   pipDigits,
   symbol,
-  tick,
-  onQuickOrder,
-  onAddAlert,
-  onClose,
-}: Pick<
-  ChartContextMenuProps,
-  "pipDigits" | "symbol" | "tick" | "onQuickOrder" | "onAddAlert" | "onClose"
-> & { price: number }) {
+  timeframe,
+  onBack,
+  onCreate,
+  onCustomize,
+}: {
+  price: number;
+  pipDigits: number;
+  symbol: string;
+  timeframe: Timeframe;
+  onBack: () => void;
+  onCreate: (input: QuickAlertInput) => void;
+  onCustomize: () => void;
+}) {
+  const timeframeLabel = botTimeframeLabel(chartTimeframeToBot(timeframe));
   const p = price.toFixed(pipDigits);
   return (
     <>
-      {onAddAlert && (
-        <MenuItem
-          icon={<Bell className="h-3.5 w-3.5" />}
-          label={`Add alert on ${symbol} at ${p}`}
-          onClick={() => {
-            onAddAlert(price);
-            onClose();
-          }}
-        />
-      )}
-      {onQuickOrder && tick && (
-        <>
-          <MenuItem
-            icon={<ArrowUpFromLine className="h-3.5 w-3.5" />}
-            label={`Buy 1 ${symbol} @ ${p} ${buyOrderType(price, tick.ask).toLowerCase()}`}
-            onClick={() => {
-              onQuickOrder("BUY", buyOrderType(price, tick.ask), price);
-              onClose();
-            }}
-          />
-          <MenuItem
-            icon={<ArrowDownToLine className="h-3.5 w-3.5" />}
-            label={`Sell 1 ${symbol} @ ${p} ${sellOrderType(price, tick.bid).toLowerCase()}`}
-            onClick={() => {
-              onQuickOrder("SELL", sellOrderType(price, tick.bid), price);
-              onClose();
-            }}
-          />
-        </>
-      )}
+      <div className="flex items-center gap-1 px-1.5 pb-1 pt-0.5">
+        <button
+          type="button"
+          onClick={onBack}
+          aria-label="Back to chart menu"
+          className="rounded p-1 text-muted-foreground hover:bg-secondary hover:text-foreground"
+        >
+          <ChevronLeft className="h-3.5 w-3.5" />
+        </button>
+        <span className="truncate text-[10px] font-medium text-muted-foreground">
+          Alert on {symbol} at {p}
+        </span>
+      </div>
+      <div className="px-3 pb-1 text-[9px] text-muted-foreground">
+        Broadcasts to all subscribed chats.
+      </div>
+      <Separator />
+      <MenuItem
+        icon={<Bell className="h-3.5 w-3.5" />}
+        label="Price alert"
+        hint="Fires once when price touches the level"
+        onClick={() => onCreate({ kind: "price", timeframe: chartTimeframeToBot(timeframe), price })}
+      />
+      <MenuItem
+        icon={<CandlestickChart className="h-3.5 w-3.5" />}
+        label={`Candle close above (${timeframeLabel})`}
+        hint={`When a ${timeframeLabel} candle closes above`}
+        onClick={() =>
+          onCreate({
+            kind: "candle",
+            direction: "above",
+            timeframe: chartTimeframeToBot(timeframe),
+            price,
+          })
+        }
+      />
+      <MenuItem
+        icon={<CandlestickChart className="h-3.5 w-3.5" />}
+        label={`Candle close below (${timeframeLabel})`}
+        hint={`When a ${timeframeLabel} candle closes below`}
+        onClick={() =>
+          onCreate({
+            kind: "candle",
+            direction: "below",
+            timeframe: chartTimeframeToBot(timeframe),
+            price,
+          })
+        }
+      />
+      <Separator />
+      <MenuItem
+        icon={<SlidersHorizontal className="h-3.5 w-3.5" />}
+        label="Customize alert…"
+        hint="Change the price, timeframe, or note"
+        onClick={onCustomize}
+      />
     </>
   );
 }
@@ -132,11 +184,15 @@ export function ChartContextMenu(props: ChartContextMenuProps) {
     y,
     price,
     pipDigits,
+    symbol,
+    timeframe,
     drawingsCount,
     indicatorsCount,
     onClose,
     onResetView,
     onCopyPrice,
+    onQuickAlert,
+    onCustomizeAlert,
     onOpenObjectTree,
     onRemoveAllDrawings,
     onClearIndicators,
@@ -145,8 +201,10 @@ export function ChartContextMenu(props: ChartContextMenuProps) {
 
   const menuRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ x, y });
+  const [view, setView] = useState<"root" | "alert">("root");
 
-  // Clamp into the viewport once the real menu size is known.
+  // Clamp into the viewport once the real menu size is known. The alert view
+  // is taller, so it re-clamps when the view changes.
   useLayoutEffect(() => {
     const el = menuRef.current;
     if (!el) return;
@@ -155,7 +213,7 @@ export function ChartContextMenu(props: ChartContextMenuProps) {
       x: Math.min(x, window.innerWidth - rect.width - 8),
       y: Math.min(y, window.innerHeight - rect.height - 8),
     });
-  }, [x, y]);
+  }, [x, y, view]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -179,72 +237,97 @@ export function ChartContextMenu(props: ChartContextMenuProps) {
       <div
         ref={menuRef}
         style={{ left: pos.x, top: pos.y }}
-        className="fixed z-50 min-w-[230px] rounded-lg border border-border bg-card/95 py-1 shadow-2xl backdrop-blur-xl"
+        className="fixed z-50 min-w-[270px] max-w-[310px] rounded-lg border border-border bg-card/95 py-1 shadow-2xl backdrop-blur-xl"
       >
-        <MenuItem
-          icon={<RotateCcw className="h-3.5 w-3.5" />}
-          label="Reset chart view"
-          onClick={() => {
-            onResetView();
-            onClose();
-          }}
-        />
-        {price != null && (
+        {view === "alert" && price != null ? (
+          <AlertMenu
+            price={price}
+            pipDigits={pipDigits}
+            symbol={symbol}
+            timeframe={timeframe}
+            onBack={() => setView("root")}
+            onCreate={(input) => {
+              onQuickAlert(input);
+              onClose();
+            }}
+            onCustomize={() => {
+              onCustomizeAlert(price, { x, y });
+              onClose();
+            }}
+          />
+        ) : (
           <>
-            <Separator />
             <MenuItem
-              icon={<ClipboardCopy className="h-3.5 w-3.5" />}
-              label={`Copy price ${price.toFixed(pipDigits)}`}
+              icon={<RotateCcw className="h-3.5 w-3.5" />}
+              label="Reset chart view"
               onClick={() => {
-                onCopyPrice(price);
+                onResetView();
                 onClose();
               }}
             />
+            {price != null && (
+              <>
+                <Separator />
+                <MenuItem
+                  icon={<ClipboardCopy className="h-3.5 w-3.5" />}
+                  label={`Copy price ${price.toFixed(pipDigits)}`}
+                  onClick={() => {
+                    onCopyPrice(price);
+                    onClose();
+                  }}
+                />
+                <MenuItem
+                  icon={<Bell className="h-3.5 w-3.5" />}
+                  label={`Add alert on ${symbol} at ${price.toFixed(pipDigits)}`}
+                  hint="Price alert or candle close"
+                  chevron
+                  onClick={() => setView("alert")}
+                />
+              </>
+            )}
             <Separator />
-            <TradeSection {...props} price={price} />
+            <MenuItem
+              icon={<ListTree className="h-3.5 w-3.5" />}
+              label="Object tree"
+              onClick={() => {
+                onOpenObjectTree();
+                onClose();
+              }}
+            />
+            {(drawingsCount > 0 || indicatorsCount > 0) && <Separator />}
+            {drawingsCount > 0 && onRemoveAllDrawings && (
+              <MenuItem
+                icon={<Trash2 className="h-3.5 w-3.5" />}
+                label={`Remove ${drawingsCount} drawing${drawingsCount === 1 ? "" : "s"}`}
+                danger
+                onClick={() => {
+                  onRemoveAllDrawings();
+                  onClose();
+                }}
+              />
+            )}
+            {indicatorsCount > 0 && onClearIndicators && (
+              <MenuItem
+                icon={<Trash2 className="h-3.5 w-3.5" />}
+                label={`Remove ${indicatorsCount} indicator${indicatorsCount === 1 ? "" : "s"}`}
+                danger
+                onClick={() => {
+                  onClearIndicators();
+                  onClose();
+                }}
+              />
+            )}
+            <Separator />
+            <MenuItem
+              icon={<Settings className="h-3.5 w-3.5" />}
+              label="Chart Settings…"
+              onClick={() => {
+                onOpenSettings();
+                onClose();
+              }}
+            />
           </>
         )}
-        <Separator />
-        <MenuItem
-          icon={<ListTree className="h-3.5 w-3.5" />}
-          label="Object tree"
-          onClick={() => {
-            onOpenObjectTree();
-            onClose();
-          }}
-        />
-        {(drawingsCount > 0 || indicatorsCount > 0) && <Separator />}
-        {drawingsCount > 0 && onRemoveAllDrawings && (
-          <MenuItem
-            icon={<Trash2 className="h-3.5 w-3.5" />}
-            label={`Remove ${drawingsCount} drawing${drawingsCount === 1 ? "" : "s"}`}
-            danger
-            onClick={() => {
-              onRemoveAllDrawings();
-              onClose();
-            }}
-          />
-        )}
-        {indicatorsCount > 0 && onClearIndicators && (
-          <MenuItem
-            icon={<Trash2 className="h-3.5 w-3.5" />}
-            label={`Remove ${indicatorsCount} indicator${indicatorsCount === 1 ? "" : "s"}`}
-            danger
-            onClick={() => {
-              onClearIndicators();
-              onClose();
-            }}
-          />
-        )}
-        <Separator />
-        <MenuItem
-          icon={<Settings className="h-3.5 w-3.5" />}
-          label="Chart Settings…"
-          onClick={() => {
-            onOpenSettings();
-            onClose();
-          }}
-        />
       </div>
     </>
   );

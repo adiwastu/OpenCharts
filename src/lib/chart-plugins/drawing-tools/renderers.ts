@@ -1,6 +1,8 @@
 import type { BitmapCoordinatesRenderingScope } from "fancy-canvas";
 import type { DrawingLine, DrawingLineStyle } from "../../../pages/trading/constants";
+import { botTimeframeLabel } from "../../../pages/trading/alerts";
 import type { DrawCtxInfo, ResolvedEntry, ResolvedFibLevel } from "./types";
+import { CANVAS_FONT_STACK } from "../../fonts.ts";
 
 const HANDLE_RADIUS = 5;
 const LINE_WIDTH = 2;
@@ -27,6 +29,12 @@ function toBitmap(scope: BitmapCoordinatesRenderingScope, x: number, y: number):
 
 function showHandles(e: ResolvedEntry): boolean {
   return e.state === "hovered" || e.state === "selected";
+}
+
+/** Scale chart-attached labels down on narrow screens without affecting desktop. */
+function labelScale(scope: BitmapCoordinatesRenderingScope): number {
+  const cssWidth = scope.bitmapSize.width / Math.max(1, scope.horizontalPixelRatio);
+  return Math.min(1, Math.max(0.66, cssWidth / 1000));
 }
 
 // Dash pattern (media px) for each drawing line style.
@@ -88,6 +96,9 @@ export function renderEntry(
       break;
     case "horizontal":
       renderHorizontal(scope, e);
+      break;
+    case "horizontal-ray":
+      renderHorizontalRay(scope, e);
       break;
     case "rectangle":
       renderRectangle(scope, e);
@@ -253,7 +264,7 @@ function renderTriangle(scope: BitmapCoordinatesRenderingScope, e: ResolvedEntry
 function textFont(d: ResolvedEntry["d"], sizePx: number): string {
   const style = d.italic ? "italic " : "";
   const weight = d.bold ? "bold " : "";
-  return `${style}${weight}${Math.round(sizePx)}px sans-serif`;
+  return `${style}${weight}${Math.round(sizePx)}px ${CANVAS_FONT_STACK}`;
 }
 
 function renderText(scope: BitmapCoordinatesRenderingScope, e: ResolvedEntry): void {
@@ -302,6 +313,39 @@ function renderText(scope: BitmapCoordinatesRenderingScope, e: ResolvedEntry): v
 
 const POS_GREEN = "#089981";
 const POS_RED = "#f23645";
+const POS_ENTRY = "#2962ff";
+const POS_PANEL = "rgba(20, 24, 35, 0.95)";
+const POS_PANEL_BORDER = "#3f4654";
+const POS_TEXT = "#e7eaf0";
+
+interface PositionStats {
+  rr: number;
+  qty: number;
+  pnl: number | null;
+  targetAmount: number | null;
+  stopAmount: number | null;
+}
+
+function positionStats(d: DrawingLine, info: DrawCtxInfo): PositionStats | null {
+  if (d.stopPrice == null || d.targetPrice == null) return null;
+  const reward = Math.abs(d.targetPrice - d.price);
+  const risk = Math.abs(d.price - d.stopPrice);
+  const rr = risk > 0 ? reward / risk : 0;
+  const riskAmount =
+    info.accountEquity > 0 ? (info.accountEquity * (d.riskPct ?? 1)) / 100 : 0;
+  const qty = risk > 0 && riskAmount > 0 ? riskAmount / risk : 0;
+  const pnl =
+    qty > 0 && info.currentPrice > 0
+      ? (d.side === "short" ? d.price - info.currentPrice : info.currentPrice - d.price) * qty
+      : null;
+  return {
+    rr,
+    qty,
+    pnl,
+    targetAmount: qty > 0 ? qty * reward : null,
+    stopAmount: qty > 0 ? qty * risk : null,
+  };
+}
 
 function renderPosition(
   scope: BitmapCoordinatesRenderingScope,
@@ -310,17 +354,59 @@ function renderPosition(
 ): void {
   const { x1, x2, y1, yStop, yTarget } = e;
   if (x1 === null || x2 === null || y1 === null || yStop == null || yTarget == null) return;
+  const stats = positionStats(e.d, info);
+  if (!stats) return;
+
   const xa = Math.min(x1, x2);
   const xb = Math.max(x1, x2);
+  const xm = (xa + xb) / 2;
+
+  // FXReplay-style box: green reward band above/below entry, red risk band on
+  // the other side, and a blue entry row with a dot + width grip.
   posZone(scope, xa, xb, y1, yTarget, POS_GREEN);
   posZone(scope, xa, xb, y1, yStop, POS_RED);
-  strokeLine(scope, toBitmap(scope, xa, y1), toBitmap(scope, xb, y1), "#d1d4dc", 1.5, [5, 3]);
-  if (showHandles(e)) renderPositionHandles(scope, e, xa, xb, y1);
-  const lines = positionReadout(e.d, info);
-  if (lines.length > 0) {
-    const at = toBitmap(scope, xb + 8, y1);
-    drawLabelBox(scope, at.x, at.y, lines, e.d.color);
+  strokeLine(scope, toBitmap(scope, xa, y1), toBitmap(scope, xb, y1), POS_ENTRY, 1.2);
+
+  // The target/stop pills and the P&L card are intentionally quiet: they
+  // only appear while the pointer is over the position, including when the
+  // position is already selected. The risk/reward bands stay visible.
+  if (e.hovered) {
+    drawPositionPill(
+      scope,
+      xm,
+      yTarget,
+      yTarget < y1,
+      positionTargetText(e.d, info, stats),
+      POS_GREEN,
+      xb - xa,
+    );
+    drawPositionPill(
+      scope,
+      xm,
+      yStop,
+      yStop < y1,
+      positionStopText(e.d, info, stats),
+      POS_RED,
+      xb - xa,
+    );
+    drawPositionStats(scope, xm, y1, stats);
   }
+
+  if (showHandles(e)) renderPositionHandles(scope, e, xa, xb, y1);
+}
+
+function positionTargetText(d: DrawingLine, info: DrawCtxInfo, stats: PositionStats): string {
+  if (d.targetPrice == null) return "Target";
+  const amount =
+    stats.targetAmount != null ? `  ·  Amount: ${formatPositionNumber(stats.targetAmount)}` : "";
+  return `Target: ${info.priceFormat(d.targetPrice)} (${signPct(d.targetPrice, d.price)})${amount}`;
+}
+
+function positionStopText(d: DrawingLine, info: DrawCtxInfo, stats: PositionStats): string {
+  if (d.stopPrice == null) return "Stop";
+  const amount =
+    stats.stopAmount != null ? `  ·  Amount: ${formatPositionNumber(stats.stopAmount)}` : "";
+  return `Stop: ${info.priceFormat(d.stopPrice)} (${signPct(d.stopPrice, d.price)})${amount}`;
 }
 
 function posZone(
@@ -335,12 +421,117 @@ function posZone(
   const a = toBitmap(scope, xa, Math.min(yFrom, yTo));
   const b = toBitmap(scope, xb, Math.max(yFrom, yTo));
   ctx.save();
-  ctx.fillStyle = hexToRgba(color, 0.12);
+  ctx.fillStyle = hexToRgba(color, 0.14);
   ctx.fillRect(a.x, a.y, b.x - a.x, b.y - a.y);
-  ctx.strokeStyle = hexToRgba(color, 0.6);
+  ctx.strokeStyle = hexToRgba(color, 0.55);
   ctx.lineWidth = scope.verticalPixelRatio;
   ctx.strokeRect(a.x, a.y, b.x - a.x, b.y - a.y);
   ctx.restore();
+}
+
+/** Solid rounded label at the outer target/stop edge (FXReplay style). */
+function drawPositionPill(
+  scope: BitmapCoordinatesRenderingScope,
+  cx: number,
+  yLine: number,
+  above: boolean,
+  text: string,
+  color: string,
+  minWidthCss: number,
+): void {
+  const ctx = scope.context;
+  const hpr = scope.horizontalPixelRatio;
+  const vpr = scope.verticalPixelRatio;
+  const scale = labelScale(scope);
+  ctx.save();
+  ctx.font = `600 ${Math.round(13 * scale * vpr)}px ${CANVAS_FONT_STACK}`;
+  const padX = 9 * scale * hpr;
+  const height = 24 * scale * vpr;
+  const width = Math.max(ctx.measureText(text).width + padX * 2, Math.max(0, minWidthCss) * hpr);
+  let x = cx * hpr - width / 2;
+  x = Math.min(Math.max(x, 0), scope.bitmapSize.width - width);
+  let y = above ? yLine * vpr - height - 10 * scale * vpr : yLine * vpr + 10 * scale * vpr;
+  y = Math.min(Math.max(y, 0), scope.bitmapSize.height - height);
+
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.roundRect(x, y, width, height, 4 * hpr);
+  ctx.fill();
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.22)";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  ctx.fillStyle = "#ffffff";
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, x + padX, y + height / 2);
+  ctx.restore();
+}
+
+/** Centre stats card at the entry row. */
+function drawPositionStats(
+  scope: BitmapCoordinatesRenderingScope,
+  cx: number,
+  y1: number,
+  stats: PositionStats,
+): void {
+  const ctx = scope.context;
+  const hpr = scope.horizontalPixelRatio;
+  const vpr = scope.verticalPixelRatio;
+  const pnlText =
+    stats.pnl != null ? `${stats.pnl >= 0 ? "+" : ""}${stats.pnl.toFixed(2)}` : "—";
+  const qtyText = formatPositionQty(stats.qty);
+  const lines = [
+    `Open P&L: ${pnlText},  Qty: ${qtyText}`,
+    `Risk/Reward Ratio: ${stats.rr.toFixed(2)}`,
+  ];
+
+  ctx.save();
+  const scale = labelScale(scope);
+  ctx.font = `${Math.round(12 * scale * vpr)}px ${CANVAS_FONT_STACK}`;
+  const padX = 8 * scale * hpr;
+  const padY = 7 * scale * vpr;
+  const lineH = 15 * scale * vpr;
+  const width = Math.max(
+    Math.max(...lines.map((line) => ctx.measureText(line).width)) + padX * 2,
+    175 * scale * hpr,
+  );
+  const height = lines.length * lineH + padY * 2;
+  let x = cx * hpr - width / 2;
+  x = Math.min(Math.max(x, 0), scope.bitmapSize.width - width);
+  let y = y1 * vpr - height - 7 * scale * vpr;
+  if (y < 0) y = y1 * vpr + 7 * scale * vpr;
+  y = Math.min(Math.max(y, 0), scope.bitmapSize.height - height);
+
+  ctx.fillStyle = POS_PANEL;
+  ctx.beginPath();
+  ctx.roundRect(x, y, width, height, 5 * hpr);
+  ctx.fill();
+  ctx.strokeStyle = POS_PANEL_BORDER;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  ctx.fillStyle = POS_TEXT;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "top";
+  lines.forEach((line, index) => {
+    ctx.fillText(line, x + padX, y + padY + index * lineH);
+  });
+  ctx.restore();
+}
+
+function formatPositionQty(qty: number): string {
+  if (!Number.isFinite(qty) || qty <= 0) return "—";
+  if (qty >= 1000) return qty.toFixed(0);
+  if (qty >= 100) return qty.toFixed(2);
+  return qty.toFixed(3);
+}
+
+function formatPositionNumber(value: number): string {
+  return Math.abs(value).toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
 }
 
 function renderPositionHandles(
@@ -351,29 +542,73 @@ function renderPositionHandles(
   y1: number,
 ): void {
   const xm = (xa + xb) / 2;
-  drawHandle(scope, toBitmap(scope, xm, y1), e.d.color);
-  if (e.yTarget != null) drawHandle(scope, toBitmap(scope, xm, e.yTarget), e.d.color);
-  if (e.yStop != null) drawHandle(scope, toBitmap(scope, xm, e.yStop), e.d.color);
-  drawHandle(scope, toBitmap(scope, xb, y1), e.d.color);
+  if (e.yTarget != null) drawPositionGrip(scope, xm, e.yTarget, "horizontal");
+  if (e.yStop != null) drawPositionGrip(scope, xm, e.yStop, "horizontal");
+  drawPositionGrip(scope, xb, y1, "vertical");
+  drawEntryDot(scope, xa, y1);
 }
 
-function positionReadout(d: DrawingLine, info: DrawCtxInfo): string[] {
-  if (d.stopPrice == null || d.targetPrice == null) return [];
-  const reward = Math.abs(d.targetPrice - d.price);
-  const risk = Math.abs(d.price - d.stopPrice);
-  const rr = risk > 0 ? reward / risk : 0;
-  const side = d.side === "short" ? "Short" : "Long";
-  const lines = [
-    `${side}  RR ${rr.toFixed(2)}`,
-    `T ${info.priceFormat(d.targetPrice)}  ${signPct(d.targetPrice, d.price)}`,
-    `S ${info.priceFormat(d.stopPrice)}  ${signPct(d.stopPrice, d.price)}`,
-  ];
-  if (info.accountEquity > 0 && risk > 0) {
-    const riskAmt = (info.accountEquity * (d.riskPct ?? 1)) / 100;
-    const qty = riskAmt / risk;
-    lines.push(`Risk $${riskAmt.toFixed(0)} · Qty ${qty >= 100 ? qty.toFixed(0) : qty.toFixed(2)}`);
+/** Dark capsule with two light grip lines — the FXReplay dragger look. */
+function drawPositionGrip(
+  scope: BitmapCoordinatesRenderingScope,
+  x: number,
+  y: number,
+  orientation: "horizontal" | "vertical",
+): void {
+  const ctx = scope.context;
+  const hpr = scope.horizontalPixelRatio;
+  const vpr = scope.verticalPixelRatio;
+  const width = (orientation === "horizontal" ? 20 : 10) * hpr;
+  const height = (orientation === "horizontal" ? 10 : 20) * vpr;
+  const bx = x * hpr - width / 2;
+  const by = y * vpr - height / 2;
+
+  ctx.save();
+  ctx.fillStyle = "rgba(24, 29, 40, 0.97)";
+  ctx.strokeStyle = "#737b89";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.roundRect(bx, by, width, height, 3 * hpr);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.strokeStyle = "#d1d4dc";
+  ctx.lineWidth = 1.2 * hpr;
+  ctx.beginPath();
+  if (orientation === "horizontal") {
+    const cy = y * vpr;
+    for (const dy of [-2.5, 2.5]) {
+      ctx.moveTo(bx + 4 * hpr, cy + dy * vpr);
+      ctx.lineTo(bx + width - 4 * hpr, cy + dy * vpr);
+    }
+  } else {
+    const cx = x * hpr;
+    for (const dx of [-2.5, 2.5]) {
+      ctx.moveTo(cx + dx * hpr, by + 4 * vpr);
+      ctx.lineTo(cx + dx * hpr, by + height - 4 * vpr);
+    }
   }
-  return lines;
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawEntryDot(
+  scope: BitmapCoordinatesRenderingScope,
+  x: number,
+  y: number,
+): void {
+  const ctx = scope.context;
+  const hpr = scope.horizontalPixelRatio;
+  const vpr = scope.verticalPixelRatio;
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(x * hpr, y * vpr, 4.5 * hpr, 0, Math.PI * 2);
+  ctx.fillStyle = POS_ENTRY;
+  ctx.fill();
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = 1.2 * hpr;
+  ctx.stroke();
+  ctx.restore();
 }
 
 function signPct(v: number, entry: number): string {
@@ -382,35 +617,39 @@ function signPct(v: number, entry: number): string {
   return `${p >= 0 ? "+" : ""}${p.toFixed(2)}%`;
 }
 
-// Reusable dark readout box (position stats, text labels).
-function drawLabelBox(
+/** Optional label for a line/rectangle, drawn with a light halo for contrast. */
+function drawDrawingLabel(
   scope: BitmapCoordinatesRenderingScope,
+  text: string | undefined,
   x: number,
   y: number,
-  lines: string[],
-  borderColor: string,
+  color: string,
+  placement: "above" | "inside",
 ): void {
+  const value = text?.trim();
+  if (!value) return;
   const ctx = scope.context;
   const hpr = scope.horizontalPixelRatio;
   const vpr = scope.verticalPixelRatio;
+  const scale = labelScale(scope);
+  const lines = value.split("\n").slice(0, 4);
+  const lineH = 20 * scale * vpr;
+  const fontPx = Math.round(16 * scale * vpr);
   ctx.save();
-  ctx.font = `${Math.round(10 * vpr)}px monospace`;
-  const lineH = 13 * vpr;
-  const pad = 6 * hpr;
-  const width = Math.max(...lines.map((l) => ctx.measureText(l).width)) + pad * 2;
-  const height = lines.length * lineH + pad;
-  const bx = Math.min(x, scope.bitmapSize.width - width);
-  const by = Math.min(Math.max(y, 0), scope.bitmapSize.height - height);
-  ctx.fillStyle = "rgba(20, 24, 35, 0.92)";
-  ctx.beginPath();
-  ctx.roundRect(bx, by, width, height, 4 * hpr);
-  ctx.fill();
-  ctx.strokeStyle = borderColor;
-  ctx.lineWidth = 1;
-  ctx.stroke();
-  ctx.fillStyle = "#e0e3ea";
-  ctx.textBaseline = "top";
-  lines.forEach((l, i) => ctx.fillText(l, bx + pad, by + pad / 2 + i * lineH));
+  ctx.font = `600 ${fontPx}px ${CANVAS_FONT_STACK}`;
+  ctx.textBaseline = placement === "inside" ? "top" : "bottom";
+  ctx.textAlign = placement === "inside" ? "left" : "center";
+  ctx.lineWidth = 3 * hpr;
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.9)";
+  ctx.fillStyle = color;
+  const pad = 5 * scale * hpr;
+  lines.forEach((line, index) => {
+    const lx = placement === "inside" ? x + pad : x;
+    const ly =
+      placement === "inside" ? y + pad + index * lineH : y - (lines.length - 1 - index) * lineH;
+    ctx.strokeText(line, lx, ly);
+    ctx.fillText(line, lx, ly);
+  });
   ctx.restore();
 }
 
@@ -421,7 +660,15 @@ function renderTrendline(scope: BitmapCoordinatesRenderingScope, e: ResolvedEntr
   const seg = e.seg ?? { x1: e.x1, y1: e.y1, x2: e.x2, y2: e.y2 };
   const sa = toBitmap(scope, seg.x1, seg.y1);
   const sb = toBitmap(scope, seg.x2, seg.y2);
-  strokeLine(scope, sa, sb, e.d.color, e.d.width ?? LINE_WIDTH, dashFor(e.d.lineStyle));
+  const alertLine = Boolean(e.d.alertEnabled);
+  strokeLine(
+    scope,
+    sa,
+    sb,
+    alertLine ? "#9ca3af" : e.d.color,
+    alertLine ? 1 : (e.d.width ?? LINE_WIDTH),
+    alertLine ? [6, 4] : dashFor(e.d.lineStyle),
+  );
   if (e.d.arrowEnd) drawArrowhead(scope, sa, sb, e.d.color);
   if (e.d.arrowStart) drawArrowhead(scope, sb, sa, e.d.color);
   if (showHandles(e)) {
@@ -429,9 +676,17 @@ function renderTrendline(scope: BitmapCoordinatesRenderingScope, e: ResolvedEntr
     drawHandle(scope, b, e.d.color);
     drawMidpointHandle(scope, a, b, e.d.color);
   }
+  drawDrawingLabel(
+    scope,
+    e.d.text,
+    (sa.x + sb.x) / 2,
+    (sa.y + sb.y) / 2,
+    e.d.color,
+    "above",
+  );
   if (e.d.alertEnabled) {
     const right = a.x >= b.x ? a : b;
-    drawAlertBadge(scope, right.x, right.y);
+    drawAlertBadge(scope, right.x, right.y, e.d);
   }
   if (e.stats && e.stats.length > 0) drawStatsBox(scope, b, e.stats, e.d, a);
 }
@@ -473,9 +728,9 @@ function drawStatsBox(
   const angleDeg = Math.round((Math.atan2(from.y - at.y, at.x - from.x) * 180) / Math.PI);
   const lines = [...stats, `${angleDeg}°`];
   ctx.save();
-  ctx.font = `${Math.round(10 * vpr)}px monospace`;
-  const lineH = 13 * vpr;
-  const pad = 6 * hpr;
+  ctx.font = `${Math.round(12 * vpr)}px ${CANVAS_FONT_STACK}`;
+  const lineH = 15 * vpr;
+  const pad = 7 * hpr;
   const width = Math.max(...lines.map((l) => ctx.measureText(l).width)) + pad * 2;
   const height = lines.length * lineH + pad;
   const x = Math.min(at.x + 10 * hpr, scope.bitmapSize.width - width);
@@ -495,36 +750,121 @@ function drawStatsBox(
   ctx.restore();
 }
 
-function renderHorizontal(scope: BitmapCoordinatesRenderingScope, e: ResolvedEntry): void {
-  if (e.y1 === null) return;
-  const y = Math.round(e.y1 * scope.verticalPixelRatio);
+function renderHorizontalRay(
+  scope: BitmapCoordinatesRenderingScope,
+  e: ResolvedEntry,
+): void {
+  if (e.x1 === null || e.y1 === null) return;
+  const hpr = scope.horizontalPixelRatio;
+  const vpr = scope.verticalPixelRatio;
+  const startX = Math.max(0, Math.min(e.x1 * hpr, scope.bitmapSize.width));
+  const y = Math.round(e.y1 * vpr);
   strokeLine(
     scope,
-    { x: 0, y },
+    { x: startX, y },
     { x: scope.bitmapSize.width, y },
     e.d.color,
     e.d.width ?? 1.5,
     dashFor(e.d.lineStyle),
   );
-  if (showHandles(e))
-    drawHandle(scope, { x: Math.round(scope.bitmapSize.width / 2), y }, e.d.color);
-  if (e.d.alertEnabled) {
-    drawAlertBadge(scope, scope.bitmapSize.width - 14 * scope.horizontalPixelRatio, y);
+  if (showHandles(e)) drawHandle(scope, { x: Math.round(startX), y }, e.d.color);
+  if (e.d.text) {
+    drawDrawingLabel(
+      scope,
+      e.d.text,
+      Math.round((startX + scope.bitmapSize.width) / 2),
+      y - 6 * vpr,
+      e.d.color,
+      "above",
+    );
   }
 }
 
-// Amber bell dot marking a line that fires an alert when price crosses it.
-function drawAlertBadge(scope: BitmapCoordinatesRenderingScope, x: number, y: number): void {
+function renderHorizontal(scope: BitmapCoordinatesRenderingScope, e: ResolvedEntry): void {
+  if (e.y1 === null) return;
+  const y = Math.round(e.y1 * scope.verticalPixelRatio);
+  const alertLine = Boolean(e.d.alertEnabled);
+  strokeLine(
+    scope,
+    { x: 0, y },
+    { x: scope.bitmapSize.width, y },
+    alertLine ? "#9ca3af" : e.d.color,
+    alertLine ? 1 : (e.d.width ?? 1.5),
+    alertLine ? [6, 4] : dashFor(e.d.lineStyle),
+  );
+  if (showHandles(e))
+    drawHandle(scope, { x: Math.round(scope.bitmapSize.width / 2), y }, e.d.color);
+  drawDrawingLabel(
+    scope,
+    e.d.text,
+    Math.round(scope.bitmapSize.width / 2),
+    y - 6 * scope.verticalPixelRatio,
+    e.d.color,
+    "above",
+  );
+  if (e.d.alertEnabled) {
+    drawAlertBadge(
+      scope,
+      scope.bitmapSize.width - 14 * scope.horizontalPixelRatio,
+      y,
+      e.d,
+    );
+  }
+}
+
+// Amber dot for a legacy in-browser alert; Telegram-blue pill for a bot
+// alert, labelled with its kind so the chart explains itself.
+function drawAlertBadge(
+  scope: BitmapCoordinatesRenderingScope,
+  x: number,
+  y: number,
+  d: DrawingLine,
+): void {
   const ctx = scope.context;
-  const r = 4 * scope.horizontalPixelRatio;
+  const hpr = scope.horizontalPixelRatio;
+  const vpr = scope.verticalPixelRatio;
+
+  if (d.alertDelivery !== "bot") {
+    const r = 4 * hpr;
+    ctx.save();
+    ctx.fillStyle = "#f0b90b";
+    ctx.strokeStyle = "#1b1f2a";
+    ctx.lineWidth = hpr;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+
+  const timeframe = botTimeframeLabel(d.alertTimeframe);
+  const label =
+    d.alertKind === "candle"
+      ? `${timeframe} ${d.alertDirection === "below" ? "▼" : "▲"}`.trim()
+      : "TG";
+  if (!label) return;
+
   ctx.save();
+  const scale = labelScale(scope);
+  ctx.font = `600 ${Math.round(15 * scale * vpr)}px ${CANVAS_FONT_STACK}`;
+  const padX = 9 * scale * hpr;
+  const width = ctx.measureText(label).width + padX * 2;
+  const height = 24 * scale * vpr;
+  const bx = Math.min(
+    Math.max(x - width / 2, 2 * hpr),
+    scope.bitmapSize.width - width - 2 * hpr,
+  );
+  const by = Math.max(0, Math.min(y - height / 2, scope.bitmapSize.height - height));
   ctx.fillStyle = "#f0b90b";
-  ctx.strokeStyle = "#1b1f2a";
-  ctx.lineWidth = scope.horizontalPixelRatio;
-  ctx.beginPath();
-  ctx.arc(x, y, r, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
+  ctx.strokeStyle = "#000000";
+  ctx.lineWidth = 1.5 * hpr;
+  ctx.fillRect(bx, by, width, height);
+  ctx.strokeRect(bx, by, width, height);
+  ctx.fillStyle = "#000000";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(label, bx + width / 2, by + height / 2);
   ctx.restore();
 }
 
@@ -541,7 +881,15 @@ function renderRectangle(scope: BitmapCoordinatesRenderingScope, e: ResolvedEntr
   applyDash(scope, dashFor(e.d.lineStyle));
   ctx.strokeRect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(b.x - a.x), Math.abs(b.y - a.y));
   ctx.restore();
-  if (showHandles(e)) drawRectHandles(scope, a, b, e.d.color);
+  drawDrawingLabel(
+    scope,
+    e.d.text,
+    Math.min(a.x, b.x),
+    Math.min(a.y, b.y),
+    e.d.color,
+    "inside",
+  );
+  if (showHandles(e)) drawRectHandles(scope, a, b, e.d.color, true);
 }
 
 function drawRectHandles(
@@ -549,11 +897,20 @@ function drawRectHandles(
   a: BPt,
   b: BPt,
   color: string,
+  edgeMidpoints = false,
 ): void {
   drawHandle(scope, a, color);
   drawHandle(scope, b, color);
   drawHandle(scope, { x: a.x, y: b.y }, color);
   drawHandle(scope, { x: b.x, y: a.y }, color);
+  if (!edgeMidpoints) return;
+  // TradingView-style side handles: each one resizes a single edge.
+  const midX = (a.x + b.x) / 2;
+  const midY = (a.y + b.y) / 2;
+  drawHandle(scope, { x: midX, y: a.y }, color);
+  drawHandle(scope, { x: midX, y: b.y }, color);
+  drawHandle(scope, { x: a.x, y: midY }, color);
+  drawHandle(scope, { x: b.x, y: midY }, color);
 }
 
 function renderFibonacci(scope: BitmapCoordinatesRenderingScope, e: ResolvedEntry): void {
@@ -594,7 +951,8 @@ function renderFibLevel(
   strokeLine(scope, { x: xA, y }, { x: xB, y }, lvl.color, 1);
   const ctx = scope.context;
   ctx.save();
-  ctx.font = `${Math.round(10 * scope.verticalPixelRatio)}px monospace`;
+  const scale = labelScale(scope);
+  ctx.font = `${Math.round(12 * scale * scope.verticalPixelRatio)}px ${CANVAS_FONT_STACK}`;
   ctx.textAlign = "right";
   ctx.textBaseline = "middle";
   ctx.fillStyle = lvl.color;

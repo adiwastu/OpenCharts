@@ -19,4 +19,13 @@ body,
 body {
   /* Matches the terminal's background so there is no flash around it. */
   background: #0a0b0e;
+  font-family: "Source Sans 3", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* The hosted app now opens in the light theme by default. */
+html.light body {
+  background: #fafafa;
 }

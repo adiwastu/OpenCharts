@@ -26,6 +26,9 @@ export const HL_CONNECT_ORIGINS: readonly string[] = [
   "https://sepolia-rollup.arbitrum.io",
 ];
 
+/** The bot's own UI is embedded in the Cracked Alert side panel. */
+export const CRACKED_ALERT_ORIGIN = "https://alert.hotland3x3.my.id";
+
 export interface CspOptions {
   /** Extra connect-src origins (already origin-only, e.g. "https://geo.example.com"). */
   extraConnect?: readonly string[];
@@ -71,7 +74,7 @@ export function buildCsp(opts: CspOptions = {}): string {
     "img-src 'self' data:",
     "font-src 'self'",
     `connect-src ${[...new Set(connect)].join(" ")}`,
-    `frame-src ${tv ? "https://*.tradingview.com https://*.tradingview-widget.com" : "'none'"}`,
+    `frame-src ${[CRACKED_ALERT_ORIGIN, ...(tv ? ["https://*.tradingview.com", "https://*.tradingview-widget.com"] : [])].join(" ")}`,
     "worker-src 'self'",
     "manifest-src 'self'",
     "media-src 'self'",

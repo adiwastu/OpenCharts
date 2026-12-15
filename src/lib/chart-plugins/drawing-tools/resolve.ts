@@ -121,7 +121,12 @@ export function xToTime(ctx: ResolveCtx, x: number): number | null {
 // ── Drawing resolution ───────────────────────────────────────────────────────
 
 /** Convert a drawing's data-space anchors into pane pixel coordinates. */
-export function resolveEntry(d: DrawingLine, ctx: ResolveCtx, state: EntryState): ResolvedEntry {
+export function resolveEntry(
+  d: DrawingLine,
+  ctx: ResolveCtx,
+  state: EntryState,
+  hovered = false,
+): ResolvedEntry {
   const entry: ResolvedEntry = {
     d,
     x1: d.time != null ? timeToX(ctx, d.time) : null,
@@ -130,6 +135,7 @@ export function resolveEntry(d: DrawingLine, ctx: ResolveCtx, state: EntryState)
     y2: d.price2 != null ? ctx.series.priceToCoordinate(d.price2) : null,
     state,
   };
+  if (hovered) entry.hovered = true;
   if (d.type === "fibonacci" || d.type === "fibextension") {
     entry.fibLevels = resolveFibLevels(d, ctx.series);
   }

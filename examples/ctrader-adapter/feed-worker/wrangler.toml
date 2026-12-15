@@ -1,0 +1,37 @@
+name = "opencharts"
+main = "src/worker.ts"
+compatibility_date = "2025-11-01"
+workers_dev = false
+
+# The OpenCharts terminal, deployed at
+# https://misc.saltmarshaudio.com/opencharts/ — the misc-router worker owns the
+# hostname and dispatches /opencharts* and /api/ctrader* here. Deploy with
+# `npm run opencharts:deploy` from the repo root; push the cTrader credentials
+# with `npm run opencharts:secrets` (they live only in Worker secrets).
+
+[durable_objects]
+bindings = [
+  { name = "FEED", class_name = "CTraderFeed" },
+  { name = "DRAWINGS", class_name = "DrawingStore" },
+]
+
+[vars]
+# Read-only order feed behind the terminal's Cracked Alert panel.
+# The matching token is a Worker secret:
+#   npx wrangler secret put ALERT_STATUS_TOKEN
+ALERT_STATUS_URL = "https://alert.hotland3x3.my.id"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["CTraderFeed"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["DrawingStore"]
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+# Everything goes through the worker first: it strips the /opencharts prefix
+# and routes the price API to the Durable Object.
+run_worker_first = true

@@ -28,6 +28,18 @@ export function snapAngle(anchor: Pt, p: Pt): Pt {
   return { x: anchor.x + r * Math.cos(angle), y: anchor.y + r * Math.sin(angle) };
 }
 
+/** Constrain the box between anchor and p to a square (Shift + rectangle). */
+export function snapSquare(anchor: Pt, p: Pt): Pt {
+  const dx = p.x - anchor.x;
+  const dy = p.y - anchor.y;
+  const side = Math.max(Math.abs(dx), Math.abs(dy));
+  if (side < 1) return p;
+  return {
+    x: anchor.x + (dx < 0 ? -side : side),
+    y: anchor.y + (dy < 0 ? -side : side),
+  };
+}
+
 /** True if p is inside the box spanned by two corners, expanded by tolerance. */
 export function pointInBox(
   p: Pt,
