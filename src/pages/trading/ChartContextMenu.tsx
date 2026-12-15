@@ -7,7 +7,9 @@ import {
   ListTree,
   RotateCcw,
   Settings,
+  ShieldAlert,
   SlidersHorizontal,
+  Target,
   Trash2,
 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -48,6 +50,9 @@ export interface ChartContextMenuProps {
   onQuickAlert: (input: QuickAlertInput) => void;
   /** Open the full composer at the click position. */
   onCustomizeAlert: (price: number, anchor: { x: number; y: number }) => void;
+  /** Fill the embedded Cracked Alert builder and open it. */
+  onSetAlertEntry?: (price: number) => void;
+  onSetAlertStopLoss?: (price: number) => void;
   onOpenObjectTree: () => void;
   onRemoveAllDrawings?: () => void;
   onClearIndicators?: () => void;
@@ -193,6 +198,8 @@ export function ChartContextMenu(props: ChartContextMenuProps) {
     onCopyPrice,
     onQuickAlert,
     onCustomizeAlert,
+    onSetAlertEntry,
+    onSetAlertStopLoss,
     onOpenObjectTree,
     onRemoveAllDrawings,
     onClearIndicators,
@@ -276,6 +283,28 @@ export function ChartContextMenu(props: ChartContextMenuProps) {
                     onClose();
                   }}
                 />
+                {onSetAlertEntry && (
+                  <MenuItem
+                    icon={<Target className="h-3.5 w-3.5" />}
+                    label="Set as entry price"
+                    hint="Open Cracked Alert in Pending mode with this entry"
+                    onClick={() => {
+                      onSetAlertEntry(price);
+                      onClose();
+                    }}
+                  />
+                )}
+                {onSetAlertStopLoss && (
+                  <MenuItem
+                    icon={<ShieldAlert className="h-3.5 w-3.5" />}
+                    label="Set as stop loss"
+                    hint="Open Cracked Alert in Pending mode with this SL"
+                    onClick={() => {
+                      onSetAlertStopLoss(price);
+                      onClose();
+                    }}
+                  />
+                )}
                 <MenuItem
                   icon={<Bell className="h-3.5 w-3.5" />}
                   label={`Add alert on ${symbol} at ${price.toFixed(pipDigits)}`}

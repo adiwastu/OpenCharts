@@ -19,6 +19,8 @@ export interface CrackedAlertPrefill {
   price?: number;
   timeframe?: string;
   notes?: string;
+  /** Trade builder tab to activate; the native page defaults to pending. */
+  orderType?: "market" | "pending";
 }
 
 interface CrackedAlertEmbedProps {
@@ -32,22 +34,37 @@ interface CrackedAlertEmbedProps {
  */
 export function CrackedAlertEmbed({ prefill }: CrackedAlertEmbedProps) {
   const frameRef = useRef<HTMLIFrameElement>(null);
+  const loadedRef = useRef(false);
+  const pendingRef = useRef<CrackedAlertPrefill | null>(null);
 
-  const sendPrefill = useCallback(() => {
-    if (!prefill) return;
+  const postPrefill = useCallback((patch: CrackedAlertPrefill) => {
     frameRef.current?.contentWindow?.postMessage(
       {
         type: CRACKED_ALERT_PREFILL_MESSAGE,
         version: 1,
-        prefill,
+        prefill: patch,
       },
       CRACKED_ALERT_ORIGIN,
     );
-  }, [prefill]);
+  }, []);
 
   useEffect(() => {
-    sendPrefill();
-  }, [sendPrefill]);
+    if (!prefill) return;
+    if (loadedRef.current) {
+      postPrefill(prefill);
+      return;
+    }
+    // The panel can open and receive a second right-click before the iframe
+    // has loaded. Merge patches until onLoad, then send them together.
+    pendingRef.current = { ...(pendingRef.current ?? {}), ...prefill };
+  }, [prefill, postPrefill]);
+
+  const handleLoad = useCallback(() => {
+    loadedRef.current = true;
+    const pending = pendingRef.current;
+    pendingRef.current = null;
+    if (pending) postPrefill(pending);
+  }, [postPrefill]);
 
   return (
     <div className="h-full w-full bg-white">
@@ -58,7 +75,7 @@ export function CrackedAlertEmbed({ prefill }: CrackedAlertEmbedProps) {
         className="h-full w-full border-0"
         allow="clipboard-read; clipboard-write"
         referrerPolicy="no-referrer"
-        onLoad={sendPrefill}
+        onLoad={handleLoad}
       />
     </div>
   );

@@ -60,4 +60,20 @@ describe("ChartContextMenu alerts", () => {
     expect(screen.queryByRole("button", { name: /Buy 1 XAUUSD/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Sell 1 XAUUSD/ })).not.toBeInTheDocument();
   });
+
+  it("hands the clicked price to the pending alert builder", () => {
+    const onSetAlertEntry = vi.fn();
+    const onSetAlertStopLoss = vi.fn();
+    const onClose = vi.fn();
+    render(
+      <ChartContextMenu
+        {...props({ onSetAlertEntry, onSetAlertStopLoss, onClose })}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Set as entry price/ }));
+    expect(onSetAlertEntry).toHaveBeenCalledWith(3622.5);
+    fireEvent.click(screen.getByRole("button", { name: /Set as stop loss/ }));
+    expect(onSetAlertStopLoss).toHaveBeenCalledWith(3622.5);
+  });
 });

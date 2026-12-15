@@ -63,6 +63,7 @@ import { AlertComposer } from "./AlertComposer.tsx";
 import type { BotAlertInput, BotAlertResult } from "./alerts.ts";
 import { isDrawingVisibleOnTimeframe } from "./drawingVisibility.ts";
 import { ChartSettingsDialog } from "./ChartSettingsDialog.tsx";
+import type { CrackedAlertPrefill } from "./CrackedAlertEmbed.tsx";
 import {
   DrawingContextMenu,
   DrawingFloatingToolbar,
@@ -281,6 +282,8 @@ export interface ChartPanelProps {
   onClearDrawings?: () => void;
   /** Context-menu "Remove N indicators". */
   onClearIndicators?: () => void;
+  /** Right-click "Set as entry price / stop loss": fill the alert builder. */
+  onAlertPrefill?: (prefill: CrackedAlertPrefill) => void;
   /**
    * Session replay is active — candles are a historical slice, so the
    * staleness watchdog must not treat the old last-bar as a data gap.
@@ -1032,6 +1035,7 @@ export function ChartPanel({
   onScreenshotReady,
   onClearDrawings,
   onClearIndicators,
+  onAlertPrefill,
   isReplaying = false,
 }: ChartPanelProps) {
   const queryClient = useQueryClient();
@@ -1121,7 +1125,12 @@ export function ChartPanel({
   const [selectedDrawingIds, setSelectedDrawingIds] = useState<string[]>([]);
   const [showDrawingSettings, setShowDrawingSettings] = useState(false);
   const [showObjectTree, setShowObjectTree] = useState(false);
-  const [contextMenu, setContextMenu] = useState<{ id: string; x: number; y: number } | null>(null);
+  const [contextMenu, setContextMenu] = useState<{
+    id: string;
+    x: number;
+    y: number;
+    price: number | null;
+  } | null>(null);
 
   // ── Chart-wide context menu + settings dialog ──
   // When a right-click lands on a drawing the DrawingToolsManager opens the
@@ -1346,6 +1355,30 @@ export function ChartPanel({
     const price = typeof raw === "number" && Number.isFinite(raw) ? raw : null;
     setChartMenu({ x: e.clientX, y: e.clientY, price });
   }, []);
+
+  const handleSetAlertEntry = useCallback(
+    (price: number) => {
+      onAlertPrefill?.({
+        source: "chart",
+        symbol: selectedSymbol,
+        entry: Number(price.toFixed(pipDigits)),
+        orderType: "pending",
+      });
+    },
+    [onAlertPrefill, pipDigits, selectedSymbol],
+  );
+
+  const handleSetAlertStopLoss = useCallback(
+    (price: number) => {
+      onAlertPrefill?.({
+        source: "chart",
+        symbol: selectedSymbol,
+        stopLoss: Number(price.toFixed(pipDigits)),
+        orderType: "pending",
+      });
+    },
+    [onAlertPrefill, pipDigits, selectedSymbol],
+  );
 
   const handleResetView = useCallback(() => {
     const chart = chartRef.current;
@@ -1695,7 +1728,12 @@ export function ChartPanel({
         onContextMenu: (id, clientX, clientY) => {
           drawingMenuOpenedRef.current = true;
           setSelectedDrawingIds([id]);
-          setContextMenu({ id, x: clientX, y: clientY });
+          const rect = containerRef.current?.getBoundingClientRect();
+          const raw = rect
+            ? candleSeriesRef.current?.coordinateToPrice(clientY - rect.top)
+            : null;
+          const price = typeof raw === "number" && Number.isFinite(raw) ? raw : null;
+          setContextMenu({ id, x: clientX, y: clientY, price });
         },
         onSelectTool: (t) => onDrawingToolSelectRef.current?.(t),
         onResetView: () => handleResetView(),
@@ -2080,6 +2118,7 @@ export function ChartPanel({
           drawing={selectedDrawing}
           x={contextMenu.x}
           y={contextMenu.y}
+          price={contextMenu.price}
           onClose={() => setContextMenu(null)}
           onUpdate={(d) => onUpdateDrawing?.(d)}
           positionSnap={positionSnap}
@@ -2093,6 +2132,8 @@ export function ChartPanel({
           onToggleAlert={() =>
             onUpdateDrawing?.({ ...selectedDrawing, alertEnabled: !selectedDrawing.alertEnabled })
           }
+          onSetAlertEntry={onAlertPrefill ? handleSetAlertEntry : undefined}
+          onSetAlertStopLoss={onAlertPrefill ? handleSetAlertStopLoss : undefined}
           onRemove={() => onRemoveDrawing?.(selectedDrawing.id)}
         />
       )}
@@ -2143,6 +2184,8 @@ export function ChartPanel({
           onCopyPrice={handleCopyPrice}
           onQuickAlert={(input) => void handleQuickAlert(input)}
           onCustomizeAlert={handleCustomizeAlert}
+          onSetAlertEntry={onAlertPrefill ? handleSetAlertEntry : undefined}
+          onSetAlertStopLoss={onAlertPrefill ? handleSetAlertStopLoss : undefined}
           onOpenObjectTree={() => setShowObjectTree(true)}
           onRemoveAllDrawings={onClearDrawings}
           onClearIndicators={onClearIndicators}

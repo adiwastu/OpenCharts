@@ -7,7 +7,10 @@ import { isHyperliquidMode } from "../hyperliquid/ui/mode.ts";
 import { useTerminal } from "../terminal/use-terminal.ts";
 import { BottomPanel } from "./trading/BottomPanel.tsx";
 import { ChartPanel } from "./trading/ChartPanel.tsx";
-import { CrackedAlertEmbed } from "./trading/CrackedAlertEmbed.tsx";
+import {
+  CrackedAlertEmbed,
+  type CrackedAlertPrefill,
+} from "./trading/CrackedAlertEmbed.tsx";
 import { NewsSidePanel } from "./trading/NewsSidePanel.tsx";
 import { ChartToolbar, type RightPanelId } from "./trading/ChartToolbar.tsx";
 import { REPLAY_ENABLED } from "./trading/constants.ts";
@@ -97,11 +100,24 @@ export function TradingPage() {
   );
   const [showRightPanel, setShowRightPanel] = useState(false);
   const [showBottomPanel, setShowBottomPanel] = useState(false);
+  const [alertPrefill, setAlertPrefill] = useState<CrackedAlertPrefill | null>(null);
   const screenshotCaptureRef = useRef<(() => Promise<void>) | null>(null);
 
   const handleRightPanel = useCallback((panel: RightPanelId) => {
+    if (panel !== "cracked-alert") setAlertPrefill(null);
     setRightPanel(panel);
     setShowRightPanel(true);
+  }, []);
+  const handleAlertPrefill = useCallback((prefill: CrackedAlertPrefill) => {
+    setAlertPrefill(prefill);
+    setRightPanel("cracked-alert");
+    setShowRightPanel(true);
+  }, []);
+  const handleToggleRightPanel = useCallback(() => {
+    // Patches only matter for the currently open alert iframe. A later plain
+    // "Alert" open starts from the native page's clean pending defaults.
+    setAlertPrefill(null);
+    setShowRightPanel((v) => !v);
   }, []);
   const toggleBottomPanel = useCallback(() => setShowBottomPanel((v) => !v), []);
   const handleScreenshotReady = useCallback(
@@ -225,7 +241,7 @@ export function TradingPage() {
         rightPanel={rightPanel}
         onRightPanel={handleRightPanel}
         showRightPanel={showRightPanel}
-        onToggleRightPanel={() => setShowRightPanel((v) => !v)}
+        onToggleRightPanel={handleToggleRightPanel}
         showBottomPanel={showBottomPanel}
         onToggleBottomPanel={toggleBottomPanel}
         onScreenshot={handleScreenshot}
@@ -282,6 +298,7 @@ export function TradingPage() {
               onScreenshotReady={handleScreenshotReady}
               onClearDrawings={clearDrawings}
               onClearIndicators={handleClearIndicators}
+              onAlertPrefill={isHyperliquidMode() ? undefined : handleAlertPrefill}
             />
           </div>
 
@@ -298,7 +315,7 @@ export function TradingPage() {
         {showRightPanel && (
           <div className="hidden md:flex w-full md:w-[280px] xl:w-[320px] border-t md:border-t-0 md:border-l border-border flex-col bg-card overflow-hidden shrink-0 md:max-h-none">
             {rightPanel === "cracked-alert" && !isHyperliquidMode() && (
-              <CrackedAlertEmbed />
+              <CrackedAlertEmbed prefill={alertPrefill ?? undefined} />
             )}
             {rightPanel === "news" && <NewsSidePanel />}
             {rightPanel === "order" && (
@@ -347,4 +364,3 @@ export function TradingPage() {
     </div>
   );
 }
-

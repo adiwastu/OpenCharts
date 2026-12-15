@@ -12,6 +12,8 @@ import {
   type LucideIcon,
   Magnet,
   Settings2,
+  ShieldAlert,
+  Target,
   Trash2,
   X,
 } from "lucide-react";
@@ -827,6 +829,8 @@ export interface DrawingContextMenuProps {
   drawing: DrawingLine;
   x: number;
   y: number;
+  /** Chart price at the right-click, used by the alert prefill actions. */
+  price?: number | null;
   onClose: () => void;
   onUpdate: (d: DrawingLine) => void;
   positionSnap?: PositionSnapLevel;
@@ -836,6 +840,8 @@ export interface DrawingContextMenuProps {
   onReorder: (dir: "front" | "back") => void;
   onToggleLock: () => void;
   onToggleAlert: () => void;
+  onSetAlertEntry?: (price: number) => void;
+  onSetAlertStopLoss?: (price: number) => void;
   onRemove: () => void;
 }
 
@@ -869,6 +875,7 @@ export function DrawingContextMenu({
   drawing,
   x,
   y,
+  price,
   onClose,
   onUpdate,
   positionSnap = "light",
@@ -878,6 +885,8 @@ export function DrawingContextMenu({
   onReorder,
   onToggleLock,
   onToggleAlert,
+  onSetAlertEntry,
+  onSetAlertStopLoss,
   onRemove,
 }: DrawingContextMenuProps) {
   const [showTemplates, setShowTemplates] = useState(false);
@@ -1011,6 +1020,20 @@ export function DrawingContextMenu({
         )}
         {drawing.alertDelivery !== "bot" && (
           <MenuItem icon={Copy} label="Duplicate" onClick={act(onDuplicate)} />
+        )}
+        {price != null && onSetAlertEntry && (
+          <MenuItem
+            icon={Target}
+            label="Set as entry price"
+            onClick={act(() => onSetAlertEntry(price))}
+          />
+        )}
+        {price != null && onSetAlertStopLoss && (
+          <MenuItem
+            icon={ShieldAlert}
+            label="Set as stop loss"
+            onClick={act(() => onSetAlertStopLoss(price))}
+          />
         )}
         <MenuItem
           icon={ChevronsUp}

@@ -105,4 +105,33 @@ describe("drawing context templates", () => {
     expect(onSetPositionSnap).toHaveBeenCalledWith("strong");
     expect(onClose).toHaveBeenCalled();
   });
+
+  it("can send the right-click price to the pending alert builder", () => {
+    const onSetAlertEntry = vi.fn();
+    const onSetAlertStopLoss = vi.fn();
+    const onClose = vi.fn();
+    render(
+      <DrawingContextMenu
+        drawing={drawing()}
+        x={100}
+        y={100}
+        price={3622.5}
+        onClose={onClose}
+        onUpdate={vi.fn()}
+        onSettings={vi.fn()}
+        onDuplicate={vi.fn()}
+        onReorder={vi.fn()}
+        onToggleLock={vi.fn()}
+        onToggleAlert={vi.fn()}
+        onSetAlertEntry={onSetAlertEntry}
+        onSetAlertStopLoss={onSetAlertStopLoss}
+        onRemove={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Set as entry price" }));
+    fireEvent.click(screen.getByRole("button", { name: "Set as stop loss" }));
+    expect(onSetAlertEntry).toHaveBeenCalledWith(3622.5);
+    expect(onSetAlertStopLoss).toHaveBeenCalledWith(3622.5);
+    expect(onClose).toHaveBeenCalled();
+  });
 });
