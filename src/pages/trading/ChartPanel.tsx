@@ -63,7 +63,7 @@ import { AlertComposer } from "./AlertComposer.tsx";
 import type { BotAlertInput, BotAlertResult } from "./alerts.ts";
 import { isDrawingVisibleOnTimeframe } from "./drawingVisibility.ts";
 import { ChartSettingsDialog } from "./ChartSettingsDialog.tsx";
-import type { CrackedAlertPrefill } from "./CrackedAlertEmbed.tsx";
+import type { AlertCaptureField, AlertCaptureStep } from "./alertCaptureState.ts";
 import {
   DrawingContextMenu,
   DrawingFloatingToolbar,
@@ -282,8 +282,10 @@ export interface ChartPanelProps {
   onClearDrawings?: () => void;
   /** Context-menu "Remove N indicators". */
   onClearIndicators?: () => void;
-  /** Right-click "Set as entry price / stop loss": fill the alert builder. */
-  onAlertPrefill?: (prefill: CrackedAlertPrefill) => void;
+  /** Current right-click capture stage; gates the pending alert menu items. */
+  alertCaptureStep?: AlertCaptureStep;
+  /** Right-click "Set as entry price / stop loss" requests confirmation. */
+  onAlertPriceRequest?: (field: AlertCaptureField, price: number) => void;
   /**
    * Session replay is active — candles are a historical slice, so the
    * staleness watchdog must not treat the old last-bar as a data gap.
@@ -1035,7 +1037,8 @@ export function ChartPanel({
   onScreenshotReady,
   onClearDrawings,
   onClearIndicators,
-  onAlertPrefill,
+  alertCaptureStep,
+  onAlertPriceRequest,
   isReplaying = false,
 }: ChartPanelProps) {
   const queryClient = useQueryClient();
@@ -1358,26 +1361,16 @@ export function ChartPanel({
 
   const handleSetAlertEntry = useCallback(
     (price: number) => {
-      onAlertPrefill?.({
-        source: "chart",
-        symbol: selectedSymbol,
-        entry: Number(price.toFixed(pipDigits)),
-        orderType: "pending",
-      });
+      onAlertPriceRequest?.("entry", Number(price.toFixed(pipDigits)));
     },
-    [onAlertPrefill, pipDigits, selectedSymbol],
+    [onAlertPriceRequest, pipDigits],
   );
 
   const handleSetAlertStopLoss = useCallback(
     (price: number) => {
-      onAlertPrefill?.({
-        source: "chart",
-        symbol: selectedSymbol,
-        stopLoss: Number(price.toFixed(pipDigits)),
-        orderType: "pending",
-      });
+      onAlertPriceRequest?.("stopLoss", Number(price.toFixed(pipDigits)));
     },
-    [onAlertPrefill, pipDigits, selectedSymbol],
+    [onAlertPriceRequest, pipDigits],
   );
 
   const handleResetView = useCallback(() => {
@@ -2132,8 +2125,16 @@ export function ChartPanel({
           onToggleAlert={() =>
             onUpdateDrawing?.({ ...selectedDrawing, alertEnabled: !selectedDrawing.alertEnabled })
           }
-          onSetAlertEntry={onAlertPrefill ? handleSetAlertEntry : undefined}
-          onSetAlertStopLoss={onAlertPrefill ? handleSetAlertStopLoss : undefined}
+          onSetAlertEntry={
+            onAlertPriceRequest && alertCaptureStep === "entry"
+              ? handleSetAlertEntry
+              : undefined
+          }
+          onSetAlertStopLoss={
+            onAlertPriceRequest && alertCaptureStep === "stopLoss"
+              ? handleSetAlertStopLoss
+              : undefined
+          }
           onRemove={() => onRemoveDrawing?.(selectedDrawing.id)}
         />
       )}
@@ -2184,8 +2185,16 @@ export function ChartPanel({
           onCopyPrice={handleCopyPrice}
           onQuickAlert={(input) => void handleQuickAlert(input)}
           onCustomizeAlert={handleCustomizeAlert}
-          onSetAlertEntry={onAlertPrefill ? handleSetAlertEntry : undefined}
-          onSetAlertStopLoss={onAlertPrefill ? handleSetAlertStopLoss : undefined}
+          onSetAlertEntry={
+            onAlertPriceRequest && alertCaptureStep === "entry"
+              ? handleSetAlertEntry
+              : undefined
+          }
+          onSetAlertStopLoss={
+            onAlertPriceRequest && alertCaptureStep === "stopLoss"
+              ? handleSetAlertStopLoss
+              : undefined
+          }
           onOpenObjectTree={() => setShowObjectTree(true)}
           onRemoveAllDrawings={onClearDrawings}
           onClearIndicators={onClearIndicators}

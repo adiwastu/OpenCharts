@@ -14,6 +14,16 @@ import {
 import { NewsSidePanel } from "./trading/NewsSidePanel.tsx";
 import { ChartToolbar, type RightPanelId } from "./trading/ChartToolbar.tsx";
 import { REPLAY_ENABLED } from "./trading/constants.ts";
+import {
+  AlertCaptureBar,
+  AlertPriceConfirmDialog,
+} from "./trading/AlertCapture.tsx";
+import {
+  alertCaptureSide,
+  INITIAL_ALERT_CAPTURE,
+  type AlertCaptureField,
+  type AlertCaptureState,
+} from "./trading/alertCaptureState.ts";
 import { DOMPanel } from "./trading/DOMPanel.tsx";
 import { MarketClosedBanner } from "./trading/MarketClosedBanner.tsx";
 import { OrderPanel } from "./trading/OrderPanel.tsx";
@@ -101,24 +111,98 @@ export function TradingPage() {
   const [showRightPanel, setShowRightPanel] = useState(false);
   const [showBottomPanel, setShowBottomPanel] = useState(false);
   const [alertPrefill, setAlertPrefill] = useState<CrackedAlertPrefill | null>(null);
+  const [alertCapture, setAlertCapture] =
+    useState<AlertCaptureState>(INITIAL_ALERT_CAPTURE);
+  const [alertConfirm, setAlertConfirm] = useState<{
+    field: AlertCaptureField;
+    price: number;
+  } | null>(null);
   const screenshotCaptureRef = useRef<(() => Promise<void>) | null>(null);
 
-  const handleRightPanel = useCallback((panel: RightPanelId) => {
-    if (panel !== "cracked-alert") setAlertPrefill(null);
-    setRightPanel(panel);
-    setShowRightPanel(true);
-  }, []);
-  const handleAlertPrefill = useCallback((prefill: CrackedAlertPrefill) => {
-    setAlertPrefill(prefill);
+  const handleRightPanel = useCallback(
+    (panel: RightPanelId) => {
+      if (panel === "cracked-alert") {
+        if (!showRightPanel || rightPanel !== "cracked-alert") {
+          setAlertCapture({ ...INITIAL_ALERT_CAPTURE, visible: true });
+          setAlertPrefill(null);
+          setAlertConfirm(null);
+        } else {
+          setAlertCapture((prev) => (prev.visible ? prev : { ...prev, visible: true }));
+        }
+      } else {
+        setAlertCapture({ ...INITIAL_ALERT_CAPTURE, visible: false });
+        setAlertPrefill(null);
+        setAlertConfirm(null);
+      }
+      setRightPanel(panel);
+      setShowRightPanel(true);
+    },
+    [rightPanel, showRightPanel],
+  );
+  const handleAlertPriceRequest = useCallback(
+    (field: AlertCaptureField, price: number) => {
+      const expected = field === "stopLoss" ? "stopLoss" : "entry";
+      if (alertCapture.step !== expected) return;
+      setAlertConfirm({ field, price });
+    },
+    [alertCapture.step],
+  );
+  const handleConfirmAlertPrice = useCallback(() => {
+    if (!alertConfirm) return;
+    const { field, price } = alertConfirm;
+    setAlertConfirm(null);
+    if (field === "stopLoss") {
+      setAlertCapture((prev) => ({
+        ...prev,
+        step: "entry",
+        stopLoss: price,
+        visible: true,
+      }));
+      setAlertPrefill({
+        source: "chart",
+        symbol: selectedSymbol,
+        stopLoss: price,
+        orderType: "pending",
+      });
+    } else {
+      setAlertCapture((prev) => ({
+        ...prev,
+        step: "done",
+        entry: price,
+        side: alertCaptureSide(price, prev.stopLoss),
+        visible: true,
+      }));
+      setAlertPrefill({
+        source: "chart",
+        symbol: selectedSymbol,
+        entry: price,
+        orderType: "pending",
+      });
+    }
     setRightPanel("cracked-alert");
     setShowRightPanel(true);
+  }, [alertConfirm, selectedSymbol]);
+  const handleResetAlertCapture = useCallback(() => {
+    setAlertCapture({ ...INITIAL_ALERT_CAPTURE, visible: true });
+    setAlertConfirm(null);
+    setAlertPrefill({ source: "chart", orderType: "pending", reset: true });
+  }, []);
+  const handleCancelAlertCapture = useCallback(() => {
+    setAlertCapture({ ...INITIAL_ALERT_CAPTURE, visible: false });
+    setAlertConfirm(null);
+    setAlertPrefill({ source: "chart", orderType: "pending", reset: true });
   }, []);
   const handleToggleRightPanel = useCallback(() => {
-    // Patches only matter for the currently open alert iframe. A later plain
-    // "Alert" open starts from the native page's clean pending defaults.
+    const opening = !showRightPanel;
+    setAlertConfirm(null);
     setAlertPrefill(null);
-    setShowRightPanel((v) => !v);
-  }, []);
+    setAlertCapture(
+      opening && rightPanel === "cracked-alert"
+        ? { ...INITIAL_ALERT_CAPTURE, visible: true }
+        : { ...INITIAL_ALERT_CAPTURE, visible: false },
+    );
+    setShowRightPanel(opening);
+  }, [rightPanel, showRightPanel]);
   const toggleBottomPanel = useCallback(() => setShowBottomPanel((v) => !v), []);
   const handleScreenshotReady = useCallback(
     (capture: (() => Promise<void>) | null) => {
@@ -298,7 +382,8 @@ export function TradingPage() {
               onScreenshotReady={handleScreenshotReady}
               onClearDrawings={clearDrawings}
               onClearIndicators={handleClearIndicators}
-              onAlertPrefill={isHyperliquidMode() ? undefined : handleAlertPrefill}
+              alertCaptureStep={isHyperliquidMode() ? undefined : alertCapture.step}
+              onAlertPriceRequest={isHyperliquidMode() ? undefined : handleAlertPriceRequest}
             />
           </div>
 
@@ -360,6 +445,28 @@ export function TradingPage() {
           </div>
         )}
       </div>
+
+      {showRightPanel &&
+        rightPanel === "cracked-alert" &&
+        !isHyperliquidMode() &&
+        alertCapture.visible && (
+          <AlertCaptureBar
+            capture={alertCapture}
+            pipDigits={pipDigits}
+            onReset={handleResetAlertCapture}
+            onCancel={handleCancelAlertCapture}
+          />
+        )}
+      {alertConfirm && (
+        <AlertPriceConfirmDialog
+          field={alertConfirm.field}
+          price={alertConfirm.price}
+          symbol={selectedSymbol}
+          pipDigits={pipDigits}
+          onConfirm={handleConfirmAlertPrice}
+          onCancel={() => setAlertConfirm(null)}
+        />
+      )}
 
     </div>
   );

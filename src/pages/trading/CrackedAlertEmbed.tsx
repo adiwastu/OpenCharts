@@ -21,6 +21,8 @@ export interface CrackedAlertPrefill {
   notes?: string;
   /** Trade builder tab to activate; the native page defaults to pending. */
   orderType?: "market" | "pending";
+  /** Clear the workflow-owned trade fields before (or without) refilling. */
+  reset?: boolean;
 }
 
 interface CrackedAlertEmbedProps {

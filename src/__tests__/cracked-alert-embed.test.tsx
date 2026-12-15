@@ -40,5 +40,16 @@ describe("CrackedAlertEmbed prefill queue", () => {
       },
       CRACKED_ALERT_ORIGIN,
     );
+
+    postMessage.mockClear();
+    rerender(<CrackedAlertEmbed prefill={{ reset: true, orderType: "pending" }} />);
+    expect(postMessage).toHaveBeenCalledWith(
+      {
+        type: CRACKED_ALERT_PREFILL_MESSAGE,
+        version: 1,
+        prefill: { reset: true, orderType: "pending" },
+      },
+      CRACKED_ALERT_ORIGIN,
+    );
   });
 });
