@@ -46,6 +46,36 @@ export function toUnixMs(ts: number): number {
   return ts > 1e12 ? ts : ts * 1000;
 }
 
+/**
+ * The cTrader feed relabels 4h+ bars onto the chart's UTC grid and shifts
+ * live ticks by the same amount so ticks land in the bar they belong to.
+ * The countdown has to use that same shifted clock, otherwise it measures
+ * shifted bar labels against unshifted wall time (4h XAUUSD was 2h off).
+ *
+ * The feed's shift is whole minutes; rounding the observed tick offset also
+ * removes ordinary quote latency from the estimate.
+ */
+export function chartClockShiftMs(
+  tickTimestampMs: number | null,
+  wallNowMs: number,
+): number {
+  if (tickTimestampMs === null || !Number.isFinite(tickTimestampMs)) return 0;
+  const shift = Math.round((tickTimestampMs - wallNowMs) / 60_000) * 60_000;
+  return shift === 0 ? 0 : shift;
+}
+
+/** Next bar close strictly after `nowMs` for a bar opened at `lastBarOpenSec`. */
+export function nextCandleCloseMs(
+  lastBarOpenSec: number,
+  intervalMs: number,
+  nowMs: number,
+): number {
+  const firstClose = lastBarOpenSec * 1000 + intervalMs;
+  if (firstClose > nowMs) return firstClose;
+  const periods = Math.ceil((nowMs - firstClose + 1) / intervalMs);
+  return firstClose + periods * intervalMs;
+}
+
 /** Convert candles for indicator lib */
 export function toIndicatorCandles(candles: CandlestickData<Time>[]): CandleData[] {
   return candles.map((c) => ({

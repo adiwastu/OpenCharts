@@ -21,7 +21,7 @@ import {
   UserRound,
   X,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { INDICATOR_REGISTRY, type IndicatorType } from "../../lib/indicators.ts";
 import { cn, formatNumber } from "../../lib/utils.ts";
 import {
@@ -41,6 +41,7 @@ import { ChartTemplatesMenu } from "./ChartTemplatesMenu.tsx";
 import { isHyperliquidMode } from "../../hyperliquid/ui/mode.ts";
 import { ReplayHUD } from "./ReplayHUD.tsx";
 import { getPipDigits } from "./utils.ts";
+import { timeframeForNumberKey } from "./timeframeShortcuts.ts";
 import {
   DRAWING_ACCOUNTS,
   type DrawingAccount,
@@ -151,13 +152,40 @@ export function ChartToolbar({
     DEFAULT_TIMEFRAME_FAVORITES,
   );
 
-  const timeframeMenu = onlyFavorites
-    ? TIMEFRAMES.filter((tf) => favorites.includes(tf))
-    : [...TIMEFRAMES];
+  const timeframeMenu = useMemo(
+    () =>
+      onlyFavorites
+        ? TIMEFRAMES.filter((tf) => favorites.includes(tf))
+        : [...TIMEFRAMES],
+    [favorites, onlyFavorites],
+  );
   // Keep the active timeframe visible even if it was removed from favorites.
-  const visibleTimeframes = timeframeMenu.includes(timeframe)
-    ? timeframeMenu
-    : [...timeframeMenu, timeframe];
+  const visibleTimeframes = useMemo(
+    () =>
+      timeframeMenu.includes(timeframe) ? timeframeMenu : [...timeframeMenu, timeframe],
+    [timeframe, timeframeMenu],
+  );
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (isReplaying || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) {
+        return;
+      }
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))
+      ) {
+        return;
+      }
+      const next = timeframeForNumberKey(event.key, visibleTimeframes);
+      if (!next) return;
+      event.preventDefault();
+      onTimeframeChange(next);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isReplaying, onTimeframeChange, visibleTimeframes]);
 
   const filteredSymbols = symbols.filter(
     (s) =>
@@ -309,7 +337,7 @@ export function ChartToolbar({
 
       {/* Timeframe Selector — locked to 1m while a replay session is active */}
       <div className="flex items-center gap-0.5 ml-1 shrink-0">
-        {visibleTimeframes.map((tf) => {
+        {visibleTimeframes.map((tf, index) => {
           const isFavorite = favorites.includes(tf);
           return (
             <button
@@ -323,8 +351,9 @@ export function ChartToolbar({
               title={
                 isReplaying
                   ? "Timeframe is fixed to 1m during replay"
-                  : `${tf} · Right-click to ${isFavorite ? "remove from" : "add to"} favorites`
+                  : `${tf} · Press ${index + 1} · Right-click to ${isFavorite ? "remove from" : "add to"} favorites`
               }
+              aria-keyshortcuts={isReplaying ? undefined : String(index + 1)}
               className={cn(
                 "px-1.5 md:px-2 py-1 rounded-md text-[12px] md:text-xs font-medium transition-all",
                 tf === timeframe

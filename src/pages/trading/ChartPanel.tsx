@@ -90,6 +90,8 @@ import {
   toUnixMs,
   toUnixSeconds,
   formatCountdown,
+  chartClockShiftMs,
+  nextCandleCloseMs,
 } from "./utils.ts";
 
 // ── Staleness recovery ─────────────────────────────────────────────────────
@@ -1282,26 +1284,39 @@ export function ChartPanel({
   const lastCandleTime =
     liveCandleTime ?? (chartData.length > 0 ? Number(chartData[chartData.length - 1]!.time) : null);
   const [countdownNow, setCountdownNow] = useState(() => Date.now());
+  const tickTimestampMs = tick ? toUnixMs(tick.timestamp) : null;
+  // 4h+ cTrader ticks/bars are relabelled to the chart grid; the countdown
+  // must advance on that shifted clock, not on unshifted wall time.
+  const [chartClockShift, setChartClockShift] = useState(0);
+  const chartClockShiftRef = useRef(0);
+  useEffect(() => {
+    chartClockShiftRef.current =
+      tickTimestampMs === null || !Number.isFinite(tickTimestampMs)
+        ? 0
+        : chartClockShiftMs(tickTimestampMs, Date.now());
+  }, [tickTimestampMs]);
+  const chartNowMs = countdownNow + chartClockShift;
 
   useEffect(() => {
     if (isReplaying || lastCandleTime === null || !Number.isFinite(lastCandleTime)) return;
-    const id = window.setInterval(() => setCountdownNow(Date.now()), 1000);
+    const id = window.setInterval(() => {
+      setCountdownNow(Date.now());
+      setChartClockShift(chartClockShiftRef.current);
+    }, 1000);
     return () => window.clearInterval(id);
   }, [isReplaying, lastCandleTime]);
 
   const candleCloseAt = (() => {
     if (lastCandleTime === null || !Number.isFinite(lastCandleTime)) return null;
     const interval = TF_INTERVAL_MS[timeframe] ?? 60_000;
-    let closeAt = lastCandleTime * 1000 + interval;
     // If history has not caught up with the live candle yet, advance to the
     // next boundary instead of freezing at 0:00 on the last closed bar.
-    while (closeAt <= countdownNow) closeAt += interval;
-    return closeAt;
+    return nextCandleCloseMs(lastCandleTime, interval, chartNowMs);
   })();
   const candleCountdown =
     isReplaying || candleCloseAt === null
       ? null
-      : formatCountdown(Math.max(0, Math.ceil((candleCloseAt - countdownNow) / 1000)));
+      : formatCountdown(Math.max(0, Math.ceil((candleCloseAt - chartNowMs) / 1000)));
 
   const {
     newsConfig,
