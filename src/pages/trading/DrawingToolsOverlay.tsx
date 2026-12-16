@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { useDragOffset } from "../../hooks/useDragOffset.ts";
+import { useDrawingTemplates } from "../../hooks/useDrawingTemplates.ts";
 import { FIB_EXT_LEVELS, FIB_LEVELS } from "../../lib/chart-plugins/drawing-tools/resolve.ts";
 import { cn } from "../../lib/utils.ts";
 import {
@@ -32,9 +33,6 @@ import {
 import { drawingTimeframes } from "./drawingVisibility.ts";
 import {
   applyDrawingTemplate,
-  type DrawingTemplate,
-  getTemplates,
-  saveTemplate,
   setTypeDefault,
   templateFields,
 } from "./drawingStyles.ts";
@@ -629,7 +627,7 @@ function StyleTools({
   drawing: DrawingLine;
   patch: (p: Partial<DrawingLine>) => void;
 }) {
-  const [templates, setTemplates] = useState<DrawingTemplate[]>(() => getTemplates());
+  const { templates, saveTemplate } = useDrawingTemplates();
   const applicableTemplates = templates.filter(
     (template) => !template.types || template.types.includes(drawing.type),
   );
@@ -646,8 +644,7 @@ function StyleTools({
           onClick={() => {
             const name = window.prompt("Template name")?.trim();
             if (name) {
-              saveTemplate(name, drawing);
-              setTemplates(getTemplates());
+              void saveTemplate(name, drawing);
             }
           }}
         >
@@ -899,10 +896,11 @@ export function DrawingContextMenu({
 }: DrawingContextMenuProps) {
   const [showTemplates, setShowTemplates] = useState(false);
   const [showSnap, setShowSnap] = useState(false);
+  const { templates } = useDrawingTemplates();
   const canAlert =
     (drawing.type === "horizontal" || drawing.type === "trendline") &&
     drawing.alertDelivery !== "bot";
-  const applicableTemplates = getTemplates().filter(
+  const applicableTemplates = templates.filter(
     (template) => !template.types || template.types.includes(drawing.type),
   );
   const submenuRight = typeof window !== "undefined" && x > window.innerWidth - 360;

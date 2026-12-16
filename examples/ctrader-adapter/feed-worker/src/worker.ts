@@ -39,6 +39,7 @@ const APP_PREFIX = "/opencharts";
 const ALERT_ORDERS_PATH = `${APP_PREFIX}/api/alerts/orders`;
 const ALERT_CREATE_PATH = `${APP_PREFIX}/api/alerts/create`;
 const ALERT_CANCEL_PATH = `${APP_PREFIX}/api/alerts/cancel`;
+const DRAWING_TEMPLATES_PREFIX = `${APP_PREFIX}/api/drawing-templates/`;
 const DEFAULT_ALERT_STATUS_URL = "https://alert.hotland3x3.my.id";
 const FOREXFACTORY_NEWS_PATH = `${APP_PREFIX}/api/news/forexfactory`;
 // The feed rate-limits Cloudflare egress; the VPS Caddy site proxies it and
@@ -208,6 +209,22 @@ export default {
 
     if (pathname === "/api/ctrader" || pathname.startsWith("/api/ctrader/")) {
       return env.FEED.getByName(FEED_DO_NAME).fetch(request);
+    }
+
+    if (pathname.startsWith(DRAWING_TEMPLATES_PREFIX)) {
+      const rest = pathname.slice(DRAWING_TEMPLATES_PREFIX.length).split("/");
+      let account = "";
+      try {
+        account = decodeURIComponent(rest[0] ?? "");
+      } catch {
+        return json({ error: "bad template path" }, 400);
+      }
+      if (rest.length !== 1 || (account !== "adi" && account !== "raven")) {
+        return json({ error: "unknown drawing account" }, 400);
+      }
+      const target = new URL(request.url);
+      target.pathname = "/__drawing_templates__";
+      return env.DRAWINGS.getByName(account).fetch(new Request(target, request));
     }
 
     const drawingsPrefix = `${APP_PREFIX}/api/drawings/`;

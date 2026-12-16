@@ -3,7 +3,10 @@ import {
   DEFAULT_DRAWING_FAVORITES,
   DEFAULT_TIMEFRAME_FAVORITES,
 } from "../hooks/useFavorites.ts";
-import { DEFAULT_LINE_TEMPLATES } from "../pages/trading/drawingStyles.ts";
+import {
+  DEFAULT_LINE_TEMPLATES,
+  mergeDrawingTemplates,
+} from "../pages/trading/drawingStyles.ts";
 
 describe("favorite defaults", () => {
   it("ships the drawing favorites from the request", () => {
@@ -52,5 +55,14 @@ describe("default line templates", () => {
       expect(template.text).toBe(template.name);
       expect(template.style).toMatchObject({ color: "#000000", width: 1 });
     }
+  });
+
+  it("lets saved templates with the same name override a built-in", () => {
+    const merged = mergeDrawingTemplates([
+      { name: "M5 BoS", style: { color: "#f6465d", width: 2 } },
+    ]);
+    expect(merged.filter((template) => template.name === "M5 BoS")).toHaveLength(1);
+    expect(merged.find((template) => template.name === "M5 BoS")?.style.color).toBe("#f6465d");
+    expect(merged).toHaveLength(DEFAULT_LINE_TEMPLATES.length);
   });
 });

@@ -32,7 +32,6 @@ export interface DrawingTemplate {
 
 export const DRAWING_STYLES_EVENT = "drawing-styles-updated";
 const DEFAULTS_KEY = "drawingDefaults";
-const TEMPLATES_KEY = "drawingTemplates";
 
 const BELOW_H4: Timeframe[] = ["1m", "5m", "15m", "30m", "1h", "4h"];
 const BELOW_H1: Timeframe[] = ["1m", "5m", "15m", "30m", "1h"];
@@ -132,17 +131,27 @@ export function setTypeDefault(type: string, d: DrawingLine): void {
   persist(DEFAULTS_KEY, { ...getStyleDefaults(), [type]: pickStyle(d) });
 }
 
-function getSavedTemplates(): DrawingTemplate[] {
-  return parse<DrawingTemplate[]>(readTraderPrefs(userId())[TEMPLATES_KEY], []);
-}
-
-export function getTemplates(): DrawingTemplate[] {
-  const saved = getSavedTemplates();
+/** Built-in templates plus the user's saved ones; saved names win. */
+export function mergeDrawingTemplates(
+  saved: readonly DrawingTemplate[],
+): DrawingTemplate[] {
   const savedNames = new Set(saved.map((template) => template.name));
   return [
     ...DEFAULT_LINE_TEMPLATES.filter((template) => !savedNames.has(template.name)),
     ...saved,
   ];
+}
+
+export function templateFromDrawing(
+  name: string,
+  drawing: DrawingLine,
+): DrawingTemplate {
+  return {
+    name,
+    style: pickStyle(drawing),
+    text: drawing.text,
+    visibleTimeframes: drawing.visibleTimeframes,
+  };
 }
 
 /** Fields a template applies: style plus its label and timeframe scope. */
@@ -160,22 +169,4 @@ export function applyDrawingTemplate(
   template: DrawingTemplate,
 ): DrawingLine {
   return { ...drawing, ...templateFields(template) };
-}
-
-export function saveTemplate(name: string, d: DrawingLine): void {
-  const templates = getSavedTemplates().filter((t) => t.name !== name);
-  templates.push({
-    name,
-    style: pickStyle(d),
-    text: d.text,
-    visibleTimeframes: d.visibleTimeframes,
-  });
-  persist(TEMPLATES_KEY, templates);
-}
-
-export function deleteTemplate(name: string): void {
-  persist(
-    TEMPLATES_KEY,
-    getSavedTemplates().filter((t) => t.name !== name),
-  );
 }
