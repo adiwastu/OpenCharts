@@ -55,6 +55,26 @@ describe("ChartContextMenu alerts", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it("attaches an optional comment to a quick alert", () => {
+    const onQuickAlert = vi.fn();
+    const onClose = vi.fn();
+    render(<ChartContextMenu {...props({ onQuickAlert, onClose })} />);
+
+    fireEvent.click(screen.getByRole("button", { name: /Add alert on XAUUSD/ }));
+    fireEvent.change(screen.getByLabelText("Alert comment"), {
+      target: { value: "  BoS retest  " },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Price alert/ }));
+
+    expect(onQuickAlert).toHaveBeenCalledWith({
+      kind: "price",
+      timeframe: "M15",
+      price: 3622.5,
+      note: "BoS retest",
+    });
+    expect(onClose).toHaveBeenCalled();
+  });
+
   it("no longer offers quick buy or sell entries", () => {
     render(<ChartContextMenu {...props()} />);
     expect(screen.queryByRole("button", { name: /Buy 1 XAUUSD/ })).not.toBeInTheDocument();

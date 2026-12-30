@@ -239,14 +239,14 @@ export function AlertComposer({
 
             <label className="block">
               <span className="mb-1 block text-[9px] font-medium text-muted-foreground">
-                Note (optional)
+                Comment (optional)
               </span>
               <input
                 type="text"
                 value={note}
                 onChange={(event) => setNote(event.target.value.slice(0, 400))}
                 placeholder="e.g. BoS retest, news reaction"
-                aria-label="Alert note"
+                aria-label="Alert comment"
                 className="h-7 w-full px-2 py-0 text-[11px]"
               />
             </label>

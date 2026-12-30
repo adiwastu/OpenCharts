@@ -31,6 +31,7 @@ export interface QuickAlertInput {
   direction?: BotAlertDirection;
   timeframe: string;
   price: number;
+  note?: string;
 }
 
 export interface ChartContextMenuProps {
@@ -121,6 +122,11 @@ function AlertMenu({
 }) {
   const timeframeLabel = botTimeframeLabel(chartTimeframeToBot(timeframe));
   const p = price.toFixed(pipDigits);
+  const [comment, setComment] = useState("");
+  const quick = (input: QuickAlertInput) => {
+    const note = comment.trim();
+    onCreate(note ? { ...input, note } : input);
+  };
   return (
     <>
       <div className="flex items-center gap-1 px-1.5 pb-1 pt-0.5">
@@ -139,19 +145,33 @@ function AlertMenu({
       <div className="px-3 pb-1 text-[9px] text-muted-foreground">
         Broadcasts to all subscribed chats.
       </div>
+      <label className="block px-3 pb-1.5">
+        <span className="mb-1 block text-[9px] font-medium text-muted-foreground">
+          Comment (optional)
+        </span>
+        <input
+          type="text"
+          value={comment}
+          maxLength={400}
+          onChange={(event) => setComment(event.target.value)}
+          placeholder="Add a comment"
+          aria-label="Alert comment"
+          className="h-7 w-full px-2 py-0 text-[11px]"
+        />
+      </label>
       <Separator />
       <MenuItem
         icon={<Bell className="h-3.5 w-3.5" />}
         label="Price alert"
         hint="Fires once when price touches the level"
-        onClick={() => onCreate({ kind: "price", timeframe: chartTimeframeToBot(timeframe), price })}
+        onClick={() => quick({ kind: "price", timeframe: chartTimeframeToBot(timeframe), price })}
       />
       <MenuItem
         icon={<CandlestickChart className="h-3.5 w-3.5" />}
         label={`Candle close above (${timeframeLabel})`}
         hint={`When a ${timeframeLabel} candle closes above`}
         onClick={() =>
-          onCreate({
+          quick({
             kind: "candle",
             direction: "above",
             timeframe: chartTimeframeToBot(timeframe),
@@ -164,7 +184,7 @@ function AlertMenu({
         label={`Candle close below (${timeframeLabel})`}
         hint={`When a ${timeframeLabel} candle closes below`}
         onClick={() =>
-          onCreate({
+          quick({
             kind: "candle",
             direction: "below",
             timeframe: chartTimeframeToBot(timeframe),
@@ -176,7 +196,7 @@ function AlertMenu({
       <MenuItem
         icon={<SlidersHorizontal className="h-3.5 w-3.5" />}
         label="Customize alert…"
-        hint="Change the price, timeframe, or note"
+        hint="Change the price, timeframe, or comment"
         onClick={onCustomize}
       />
     </>

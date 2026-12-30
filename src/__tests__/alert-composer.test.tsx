@@ -43,7 +43,7 @@ describe("AlertComposer", () => {
     fireEvent.click(screen.getByRole("button", { name: "Closes above" }));
     expect(screen.getByText(/15m candle closes above 3622.50/)).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText("Alert note"), {
+    fireEvent.change(screen.getByLabelText("Alert comment"), {
       target: { value: "BoS retest" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Set alert" }));

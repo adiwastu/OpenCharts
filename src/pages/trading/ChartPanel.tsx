@@ -1539,6 +1539,7 @@ export function ChartPanel({
         target,
         direction: input.kind === "candle" ? input.direction : undefined,
         timeframe: input.kind === "candle" ? input.timeframe : undefined,
+        note: input.note?.trim() || undefined,
       };
       try {
         const result = await api.createBotAlert(payload);
