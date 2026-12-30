@@ -1150,9 +1150,12 @@ export function ChartPanel({
   // drawing menu and sets this flag synchronously (native listeners fire before
   // React's delegated onContextMenu), so the chart menu stays closed.
   const drawingMenuOpenedRef = useRef(false);
-  const [chartMenu, setChartMenu] = useState<{ x: number; y: number; price: number | null } | null>(
-    null,
-  );
+  const [chartMenu, setChartMenu] = useState<{
+    x: number;
+    y: number;
+    price: number | null;
+    view?: "root" | "alert";
+  } | null>(null);
   const [alertComposer, setAlertComposer] = useState<{
     x: number;
     y: number;
@@ -1574,6 +1577,13 @@ export function ChartPanel({
   const handleCustomizeAlert = useCallback((price: number, anchor: { x: number; y: number }) => {
     setAlertComposer({ ...anchor, price });
   }, []);
+
+  const handleDrawingAlert = useCallback(
+    (price: number, anchor: { x: number; y: number }) => {
+      setChartMenu({ x: anchor.x, y: anchor.y, price, view: "alert" });
+    },
+    [],
+  );
 
   useIndicators(chartRef, candleSeriesRef, chartData, activeIndicators, isDark);
 
@@ -2171,6 +2181,7 @@ export function ChartPanel({
           x={contextMenu.x}
           y={contextMenu.y}
           price={contextMenu.price}
+          pipDigits={pipDigits}
           onClose={() => setContextMenu(null)}
           onUpdate={(d) => onUpdateDrawing?.(d)}
           positionSnap={positionSnap}
@@ -2194,6 +2205,7 @@ export function ChartPanel({
               ? handleSetAlertStopLoss
               : undefined
           }
+          onAddAlert={handleDrawingAlert}
           onRemove={() => onRemoveDrawing?.(selectedDrawing.id)}
         />
       )}
@@ -2233,6 +2245,7 @@ export function ChartPanel({
         <ChartContextMenu
           x={chartMenu.x}
           y={chartMenu.y}
+          initialView={chartMenu.view}
           price={chartMenu.price}
           pipDigits={pipDigits}
           symbol={selectedSymbol}

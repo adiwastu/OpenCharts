@@ -43,6 +43,12 @@ describe("ChartContextMenu alerts", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it("opens directly on the alert submenu when requested", () => {
+    render(<ChartContextMenu {...props({ initialView: "alert" })} />);
+    expect(screen.getByRole("button", { name: /Price alert/ })).toBeInTheDocument();
+    expect(screen.getByLabelText("Alert comment")).toBeInTheDocument();
+  });
+
   it("sends Customize to the composer at the click position", () => {
     const onCustomizeAlert = vi.fn();
     const onClose = vi.fn();

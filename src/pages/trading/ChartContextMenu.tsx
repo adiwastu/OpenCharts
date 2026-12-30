@@ -37,6 +37,8 @@ export interface QuickAlertInput {
 export interface ChartContextMenuProps {
   x: number;
   y: number;
+  /** Open the alert submenu immediately (used by drawing right-clicks). */
+  initialView?: "root" | "alert";
   /** Price under the cursor (null when the click landed off the price scale). */
   price: number | null;
   pipDigits: number;
@@ -207,6 +209,7 @@ export function ChartContextMenu(props: ChartContextMenuProps) {
   const {
     x,
     y,
+    initialView = "root",
     price,
     pipDigits,
     symbol,
@@ -228,7 +231,7 @@ export function ChartContextMenu(props: ChartContextMenuProps) {
 
   const menuRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ x, y });
-  const [view, setView] = useState<"root" | "alert">("root");
+  const [view, setView] = useState<"root" | "alert">(initialView);
 
   // Clamp into the viewport once the real menu size is known. The alert view
   // is taller, so it re-clamps when the view changes.

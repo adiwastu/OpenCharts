@@ -836,6 +836,8 @@ export interface DrawingContextMenuProps {
   y: number;
   /** Chart price at the right-click, used by the alert prefill actions. */
   price?: number | null;
+  /** Format the price shown on the alert action. */
+  pipDigits?: number;
   onClose: () => void;
   onUpdate: (d: DrawingLine) => void;
   positionSnap?: PositionSnapLevel;
@@ -847,6 +849,8 @@ export interface DrawingContextMenuProps {
   onToggleAlert: () => void;
   onSetAlertEntry?: (price: number) => void;
   onSetAlertStopLoss?: (price: number) => void;
+  /** Open the chart alert submenu at the clicked price. */
+  onAddAlert?: (price: number, anchor: { x: number; y: number }) => void;
   onRemove: () => void;
 }
 
@@ -881,6 +885,7 @@ export function DrawingContextMenu({
   x,
   y,
   price,
+  pipDigits,
   onClose,
   onUpdate,
   positionSnap = "light",
@@ -892,6 +897,7 @@ export function DrawingContextMenu({
   onToggleAlert,
   onSetAlertEntry,
   onSetAlertStopLoss,
+  onAddAlert,
   onRemove,
 }: DrawingContextMenuProps) {
   const [showTemplates, setShowTemplates] = useState(false);
@@ -1039,6 +1045,17 @@ export function DrawingContextMenu({
             icon={ShieldAlert}
             label="Set as stop loss"
             onClick={act(() => onSetAlertStopLoss(price))}
+          />
+        )}
+        {price != null && onAddAlert && (
+          <MenuItem
+            icon={Bell}
+            label={
+              pipDigits != null
+                ? `Add alert at ${price.toFixed(pipDigits)}`
+                : "Add alert"
+            }
+            onClick={act(() => onAddAlert(price, { x, y }))}
           />
         )}
         <MenuItem

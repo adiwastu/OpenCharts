@@ -134,4 +134,30 @@ describe("drawing context templates", () => {
     expect(onSetAlertStopLoss).toHaveBeenCalledWith(3622.5);
     expect(onClose).toHaveBeenCalled();
   });
+
+  it("opens the chart alert menu at the clicked price", () => {
+    const onAddAlert = vi.fn();
+    const onClose = vi.fn();
+    render(
+      <DrawingContextMenu
+        drawing={drawing({ type: "rectangle" })}
+        x={100}
+        y={100}
+        price={3622.5}
+        pipDigits={2}
+        onClose={onClose}
+        onUpdate={vi.fn()}
+        onSettings={vi.fn()}
+        onDuplicate={vi.fn()}
+        onReorder={vi.fn()}
+        onToggleLock={vi.fn()}
+        onToggleAlert={vi.fn()}
+        onAddAlert={onAddAlert}
+        onRemove={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Add alert at 3622.50" }));
+    expect(onAddAlert).toHaveBeenCalledWith(3622.5, { x: 100, y: 100 });
+    expect(onClose).toHaveBeenCalled();
+  });
 });
