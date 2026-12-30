@@ -93,6 +93,8 @@ import {
   toUnixSeconds,
   formatCountdown,
   chartClockShiftMs,
+  chartTickTimeMs,
+  formingBarAfterHistory,
   nextCandleCloseMs,
 } from "./utils.ts";
 
@@ -248,7 +250,15 @@ export interface ChartPanelProps {
   stayInDrawingMode?: boolean;
   positions: Position[];
   orders: Order[];
-  tick?: { bid: number; ask: number; timestamp: number };
+  tick?: {
+    bid: number;
+    ask: number;
+    timestamp: number;
+    /** Quote time before the feed's chart-grid relabel, when supplied. */
+    quotedAt?: number;
+    /** Feed-computed grid shift per timeframe, unix ms. */
+    timeShifts?: Record<string, number>;
+  };
   liveCandle?: {
     open: number;
     high: number;
@@ -378,7 +388,13 @@ type LiveCandleData = {
   volume: number;
   timestamp: number;
 };
-type TickData = { bid: number; ask: number; timestamp: number };
+type TickData = {
+  bid: number;
+  ask: number;
+  timestamp: number;
+  quotedAt?: number;
+  timeShifts?: Record<string, number>;
+};
 
 /** Phone-sized viewport: chart labels and toolbar get a compact scale. */
 function isCompactViewport(): boolean {
@@ -502,17 +518,17 @@ function paintTickVolume(
 }
 
 // Secondary: tick smoothing between server CandleUpdate pulses.
-function applyTick(tick: TickData, ctx: RtCtx): void {
-  if (!tick.timestamp) return;
-  const tickMs = toUnixMs(tick.timestamp);
-  if (ctx.liveCandleTs.current && tickMs <= ctx.liveCandleTs.current) return;
+function applyTick(tick: TickData, ctx: RtCtx): boolean {
+  const tickMs = chartTickTimeMs(tick, ctx.timeframe);
+  if (tickMs === null) return false;
+  if (ctx.liveCandleTs.current && tickMs <= ctx.liveCandleTs.current) return false;
   const prev = ctx.lastCandle.current;
-  if (!prev) return;
+  if (!prev) return false;
   const mid = (tick.bid + tick.ask) / 2;
   const bucketTime = getCandleBucketTime(tickMs, ctx.timeframe) as Time;
   const isContinuation = prev.time === bucketTime;
   const bar = buildTickBar(prev, isContinuation, bucketTime, mid, ctx);
-  if (!bar) return;
+  if (!bar) return false;
   ctx.lastCandle.current = bar;
   try {
     ctx.series.update(bar);
@@ -524,6 +540,7 @@ function applyTick(tick: TickData, ctx: RtCtx): void {
     ...candleToLegend(bar, 0),
     v: isContinuation ? (prevLegend?.v ?? 0) : 0,
   }));
+  return true;
 }
 
 function removePriceLineSafe(ref: Ref<IPriceLine | null>, series: ISeriesApi<"Candlestick">): void {
@@ -671,6 +688,24 @@ function reapplyLive(live: LiveCandleData | undefined, ctx: RtCtx): void {
     /* safe to ignore */
   }
   ctx.lastCandle.current = bar;
+}
+
+// History from cTrader contains closed bars only; the in-progress bar exists
+// solely as client tick state. A refetch must not wipe it, or the next tick
+// restarts it from the previous close and the high/low already drawn (the
+// wicks earlier in the period) are lost. Re-apply it when it is newer than
+// whatever history or buffered live data just painted.
+function reapplyFormingBar(previous: CandlestickData<Time> | null, ctx: RtCtx): void {
+  const bar = formingBarAfterHistory(previous, ctx.lastCandle.current);
+  if (!bar) return;
+  try {
+    ctx.series.update(bar);
+  } catch {
+    /* same-time or older bar — history already covers it */
+    return;
+  }
+  ctx.lastCandle.current = bar;
+  ctx.setLegend(candleToLegend(bar, ctx.legendVol.current));
 }
 
 // Replay the buffered live candle immediately after history is painted so the
@@ -1289,18 +1324,29 @@ export function ChartPanel({
   const lastCandleTime =
     liveCandleTime ?? (chartData.length > 0 ? Number(chartData[chartData.length - 1]!.time) : null);
   const [countdownNow, setCountdownNow] = useState(() => Date.now());
-  const tickTimestampMs = tick ? toUnixMs(tick.timestamp) : null;
+  // Timestamp on THIS chart's bar-label clock. The feed may serve other
+  // timeframes from the same stream, so never key off its single global shift.
+  const tickTimeMs = tick ? chartTickTimeMs(tick, timeframe) : null;
+  const tickMappedShift = tick?.timeShifts?.[timeframe];
   // 4h+ cTrader ticks/bars are relabelled to the chart grid; the countdown
   // must advance on that shifted clock, not on unshifted wall time.
   const [chartClockShift, setChartClockShift] = useState(0);
   const chartTimeShiftRef = useRef(chartClockShift);
   const chartClockShiftRef = useRef(0);
   useEffect(() => {
+    if (typeof tickMappedShift === "number" && Number.isFinite(tickMappedShift)) {
+      chartClockShiftRef.current = tickMappedShift;
+      return;
+    }
+    if (tickTimeMs === null) {
+      // No usable tick for this chart (e.g. a stale snapshot while a feed
+      // restarts): keep the last known shift rather than snapping to UTC.
+      if (!tick) chartClockShiftRef.current = 0;
+      return;
+    }
     chartClockShiftRef.current =
-      tickTimestampMs === null || !Number.isFinite(tickTimestampMs)
-        ? 0
-        : chartClockShiftMs(tickTimestampMs, Date.now());
-  }, [tickTimestampMs]);
+      !Number.isFinite(tickTimeMs) ? 0 : chartClockShiftMs(tickTimeMs, Date.now());
+  }, [tick, tickMappedShift, tickTimeMs]);
   const chartNowMs = countdownNow + chartClockShift;
 
   useEffect(() => {
@@ -1939,6 +1985,11 @@ export function ChartPanel({
   // ── Refs for smooth real-time streaming ────────────────
   const lastCandleRef = useRef<CandlestickData<Time> | null>(null);
   const lastLoadKeyRef = useRef<string>("");
+  // Symbol/timeframe whose tick-built forming bar lastCandleRef currently
+  // holds. A history replace may only keep that bar when this matches: while a
+  // timeframe switch is loading, chartData is still the previous timeframe's
+  // placeholder and must not be mistaken for a forming bar on the new chart.
+  const tickBarOwnerRef = useRef<string | null>(null);
   const latestLiveCandleRef = useRef<typeof liveCandle | undefined>(undefined);
   // Authoritative server candle timestamp, normalised to unix MILLISECONDS —
   // used to ignore ticks that pre-date the latest server CandleUpdate (those can
@@ -1986,6 +2037,8 @@ export function ChartPanel({
     const ctx = makeRtCtx(series);
     const loadKey = `${selectedSymbol}:${timeframe}`;
     const isNewChart = lastLoadKeyRef.current !== loadKey;
+    const previousLast = lastCandleRef.current;
+    const canKeepForming = tickBarOwnerRef.current === loadKey;
 
     series.setData(chartData);
     // These two refs are bookkeeping for the lightweight-charts instance — the
@@ -2000,6 +2053,7 @@ export function ChartPanel({
     if (!isNewChart) {
       // Periodic refetch — preserve viewport, re-apply latest live data.
       reapplyLive(buffered, ctx);
+      if (canKeepForming) reapplyFormingBar(previousLast, ctx);
       return;
     }
 
@@ -2030,8 +2084,10 @@ export function ChartPanel({
   useEffect(() => {
     const series = candleSeriesRef.current;
     if (!series || !tick) return;
-    applyTick(tick, makeRtCtx(series));
-  }, [tick, makeRtCtx]);
+    if (applyTick(tick, makeRtCtx(series))) {
+      tickBarOwnerRef.current = `${selectedSymbol}:${timeframe}`;
+    }
+  }, [tick, makeRtCtx, selectedSymbol, timeframe]);
 
   // ── Line-cross price alerts (client-side, in-session) ──────────
   // Fire a toast + beep when the live mid price crosses an alert-enabled
@@ -2040,12 +2096,12 @@ export function ChartPanel({
   const alertMidRef = useRef<number | null>(null);
   const alertFiredRef = useRef<Map<string, number>>(new Map());
   useEffect(() => {
-    if (!tick) return;
+    if (!tick || tickTimeMs === null) return;
     const mid = (tick.bid + tick.ask) / 2;
     const prev = alertMidRef.current;
     alertMidRef.current = mid;
     if (prev === null) return;
-    const nowSec = Math.floor(tick.timestamp / 1000);
+    const nowSec = Math.floor(tickTimeMs / 1000);
     const crossed = detectCrossings(drawingsRef.current, prev, mid, nowSec, alertFiredRef.current);
     for (const d of crossed) {
       toast.info(
@@ -2054,7 +2110,7 @@ export function ChartPanel({
       );
       playAlertBeep();
     }
-  }, [tick, selectedSymbol, pipDigits]);
+  }, [tick, tickTimeMs, selectedSymbol, pipDigits]);
 
   // ── Staleness watchdog ────────────────────────────────────────
   // Guards against the case where CandleUpdates stop arriving entirely

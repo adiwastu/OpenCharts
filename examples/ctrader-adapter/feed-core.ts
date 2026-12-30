@@ -159,6 +159,12 @@ export interface FeedTick {
   timestamp: number;
   /** When the bridge received the quote, unix ms. Live spot events carry no time of their own. */
   quotedAt: number;
+  /**
+   * Per-timeframe bar-label shifts, unix ms. A shared stream serves charts on
+   * different timeframes, so the receiver must pick its own instead of relying
+   * on the single `timestamp` above (which follows the last history request).
+   */
+  timeShifts?: Record<string, number>;
 }
 
 export type FeedEvent = FeedStatus | FeedTick;
@@ -467,6 +473,8 @@ export class FeedHub {
   private gridOffsets = new Map<string, number>();
   /** Per symbol: what to add to a live quote's time so it files under its bar's label. */
   private tickShifts = new Map<number, number>();
+  /** Per symbol and chart timeframe: the alignment shift computed for its bars. */
+  private tickShiftsByTimeframe = new Map<number, Record<string, number>>();
 
   constructor(options: FeedHubOptions) {
     this.getCredentials = options.getCredentials;
@@ -588,6 +596,10 @@ export class FeedHub {
     const gridOffset = this.gridOffsets.get(key) ?? 0;
     const shift = this.alignBars ? tickShiftMs(bars, spec.minutes, gridOffset) : 0;
     this.tickShifts.set(record.id, shift ?? 0);
+    this.tickShiftsByTimeframe.set(record.id, {
+      ...(this.tickShiftsByTimeframe.get(record.id) ?? {}),
+      [query.timeframe]: shift ?? 0,
+    });
 
     return this.toCandles(bars, spec, gridOffset, query, limit);
   }
@@ -1005,6 +1017,7 @@ export class FeedHub {
     // `timestamp` open a subscription and describe the previous session, whose
     // close can be years back — so the quote is timed by this clock instead.
     const quotedAt = Date.now();
+    const timeShifts = this.tickShiftsByTimeframe.get(record.id);
     this.emit({
       type: "tick",
       symbol: record.name,
@@ -1012,6 +1025,7 @@ export class FeedHub {
       ask: quote.ask,
       timestamp: quotedAt + (this.tickShifts.get(record.id) ?? 0),
       quotedAt,
+      ...(timeShifts ? { timeShifts } : {}),
     });
   }
 

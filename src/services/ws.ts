@@ -108,6 +108,8 @@ class AdapterWsClient {
             bid: event.bid,
             ask: event.ask,
             occurredAt: event.timestamp ?? Date.now(),
+            ...(typeof event.quotedAt === "number" ? { quotedAt: event.quotedAt } : {}),
+            ...(event.timeShifts ? { timeShifts: event.timeShifts } : {}),
           });
           return;
         }

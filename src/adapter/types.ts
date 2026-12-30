@@ -45,7 +45,17 @@ export interface Quote {
 
 /** Pushed by `marketData.subscribe`. */
 export type MarketEvent =
-  | { type: "tick"; symbol: string; bid: number; ask: number; timestamp?: number }
+  | {
+      type: "tick";
+      symbol: string;
+      bid: number;
+      ask: number;
+      timestamp?: number;
+      /** When the quote was actually taken, before any chart-grid relabel. */
+      quotedAt?: number;
+      /** Per-timeframe grid shifts, so charts on other timeframes can ignore `timestamp`. */
+      timeShifts?: Record<string, number>;
+    }
   | {
       type: "candle";
       symbol: string;

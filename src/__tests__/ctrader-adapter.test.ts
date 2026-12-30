@@ -267,6 +267,28 @@ describe("createCTraderMarketData", () => {
     expect(seen).toHaveLength(1);
   });
 
+  it("forwards the quote's own time and per-timeframe shifts", () => {
+    const source = makeSource();
+    const seen: unknown[] = [];
+    const unsubscribe = source.subscribe((event) => seen.push(event));
+
+    source.connect?.();
+    lastStream().open();
+    const tick = {
+      type: "tick",
+      symbol: "XAUUSD",
+      bid: 2_649.9,
+      ask: 2_650.1,
+      timestamp: 1_730_000_000_000,
+      quotedAt: 1_730_007_200_000,
+      timeShifts: { "4h": -7_200_000, "15m": 0 },
+    };
+    lastStream().emit(tick);
+
+    expect(seen).toEqual([tick]);
+    unsubscribe();
+  });
+
   it("tracks the bridge's link, not the stream's", () => {
     const source = makeSource();
     const states: string[] = [];

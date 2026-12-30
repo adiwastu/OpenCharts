@@ -255,6 +255,10 @@ export type TickEntry = {
   bid: number;
   ask: number;
   timestamp: number;
+  /** Unshifted quote time from the feed, when it supplies one. */
+  quotedAt?: number;
+  /** Per-timeframe grid shifts from the feed, when it supplies them. */
+  timeShifts?: Record<string, number>;
   /** Pre-formatted with symbol-correct decimal places — avoids toFixed() during renders */
   bidFmt: string;
   askFmt: string;
@@ -313,7 +317,14 @@ interface TradingState {
   loadPositions: () => Promise<void>;
   loadOrders: () => Promise<void>;
   loadSymbols: () => Promise<void>;
-  updateTick: (symbolName: string, bid: number, ask: number, timestamp: number) => void;
+  updateTick: (
+    symbolName: string,
+    bid: number,
+    ask: number,
+    timestamp: number,
+    quotedAt?: number,
+    timeShifts?: Record<string, number>,
+  ) => void;
   updateLiveTick: (symbolName: string, bid: number, ask: number, timestamp: number) => void;
   updateCandleFromWs: (symbol: string, timeframe: string, bar: CandleBar) => void;
   setSelectedSymbol: (symbol: string) => void;
@@ -400,7 +411,7 @@ export const useTradingStore = create<TradingState>((set, get) => ({
     }
   },
 
-  updateTick: (symbolName, bid, ask, timestamp) => {
+  updateTick: (symbolName, bid, ask, timestamp, quotedAt, timeShifts) => {
     // 1. Check pending buffer (same-frame dedup with timestamp awareness)
     const pending = _pendingTicks.get(symbolName);
     if (pending && pending.bid === bid && pending.ask === ask && pending.timestamp >= timestamp)
@@ -426,6 +437,8 @@ export const useTradingStore = create<TradingState>((set, get) => ({
       bid,
       ask,
       timestamp,
+      ...(quotedAt !== undefined ? { quotedAt } : {}),
+      ...(timeShifts !== undefined ? { timeShifts } : {}),
       bidFmt: bid.toFixed(decimals),
       askFmt: ask.toFixed(decimals),
     });

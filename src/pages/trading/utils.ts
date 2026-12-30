@@ -64,6 +64,56 @@ export function chartClockShiftMs(
   return shift === 0 ? 0 : shift;
 }
 
+/**
+ * Convert a live quote to the timestamp of the bar it belongs in for
+ * `timeframe`, unix ms.
+ *
+ * A feed can relabel 4h+ bars onto the chart's UTC grid and serve several
+ * charts from one stream. When it sends the quote's real time plus a shift for
+ * each timeframe it has served, use THIS chart's shift; otherwise another
+ * chart requesting a different timeframe can move this chart's ticks into the
+ * wrong bucket and reset the forming bar's high/low. Older feeds that only
+ * send the already-shifted `timestamp` keep working through the fallback.
+ */
+export function chartTickTimeMs(
+  tick: {
+    timestamp?: number;
+    quotedAt?: number;
+    timeShifts?: Record<string, number>;
+  },
+  timeframe: string,
+): number | null {
+  if (typeof tick.quotedAt === "number" && Number.isFinite(tick.quotedAt)) {
+    const shift = tick.timeShifts?.[timeframe];
+    if (typeof shift === "number" && Number.isFinite(shift)) {
+      return toUnixMs(tick.quotedAt) + shift;
+    }
+    // The feed tracks shifts per timeframe. If it sent a map that does not
+    // cover this chart yet, this tick predates the chart's first history
+    // request — using its global timestamp could jump the forming bar.
+    if (tick.timeShifts) return null;
+  }
+  if (typeof tick.timestamp !== "number" || !Number.isFinite(tick.timestamp)) return null;
+  return toUnixMs(tick.timestamp);
+}
+
+/**
+ * Which previously painted bar history must keep after `series.setData`.
+ *
+ * Feeds such as cTrader return closed bars only, so the in-progress bar is
+ * painted solely from ticks. When history lands, keep that bar if history has
+ * not reached it yet; otherwise drop it so a stale tick-built bar cannot
+ * override a fresher historical one.
+ */
+export function formingBarAfterHistory<T extends { time: number | Time }>(
+  previous: T | null,
+  paintedLast: T | null,
+): T | null {
+  if (!previous) return null;
+  if (paintedLast && Number(previous.time) <= Number(paintedLast.time)) return null;
+  return previous;
+}
+
 /** Next bar close strictly after `nowMs` for a bar opened at `lastBarOpenSec`. */
 export function nextCandleCloseMs(
   lastBarOpenSec: number,

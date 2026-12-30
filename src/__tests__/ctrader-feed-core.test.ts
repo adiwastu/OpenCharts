@@ -538,13 +538,18 @@ describe("FeedHub live prices", () => {
     for (const tick of ticks()) {
       expect(tick.quotedAt).toBeGreaterThan(0);
       expect(tick.timestamp).toBe(tick.quotedAt - HOUR * 60_000);
+      expect(tick.timeShifts?.["4h"]).toBe(-HOUR * 60_000);
     }
 
     // Its daily bars are stamped 22:00 UTC and labelled at the following midnight.
     await settles(hub.candles({ symbol: "XAUUSD", timeframe: "1d", limit: 5 }));
     events.length = 0;
     await vi.advanceTimersByTimeAsync(1_100);
-    for (const tick of ticks()) expect(tick.timestamp).toBe(tick.quotedAt + 2 * HOUR * 60_000);
+    for (const tick of ticks()) {
+      expect(tick.timestamp).toBe(tick.quotedAt + 2 * HOUR * 60_000);
+      expect(tick.timeShifts?.["4h"]).toBe(-HOUR * 60_000);
+      expect(tick.timeShifts?.["1d"]).toBe(2 * HOUR * 60_000);
+    }
 
     // Back on a short timeframe, and on symbols that are not charted, quotes keep
     // their own time. The switch lands when that history arrives, not when it is
@@ -552,7 +557,11 @@ describe("FeedHub live prices", () => {
     await settles(hub.candles({ symbol: "XAUUSD", timeframe: "15m", limit: 5 }));
     events.length = 0;
     await vi.advanceTimersByTimeAsync(1_100);
-    for (const tick of ticks()) expect(tick.timestamp).toBe(tick.quotedAt);
+    for (const tick of ticks()) {
+      expect(tick.timestamp).toBe(tick.quotedAt);
+      expect(tick.timeShifts?.["15m"]).toBe(0);
+      expect(tick.timeShifts?.["4h"]).toBe(-HOUR * 60_000);
+    }
   });
 
   it("gives the top of the watchlist prices before anything is charted", async () => {

@@ -195,7 +195,15 @@ export function createCTraderMarketData(options: CTraderAdapterOptions = {}): Ma
     if (event?.type === "tick" && typeof event.symbol === "string") {
       if (![event.bid, event.ask, event.timestamp].every(Number.isFinite)) return;
       quotes.set(event.symbol, { symbol: event.symbol, bid: event.bid, ask: event.ask, timestamp: event.timestamp });
-      emit({ type: "tick", symbol: event.symbol, bid: event.bid, ask: event.ask, timestamp: event.timestamp });
+      emit({
+        type: "tick",
+        symbol: event.symbol,
+        bid: event.bid,
+        ask: event.ask,
+        timestamp: event.timestamp,
+        ...(typeof event.quotedAt === "number" ? { quotedAt: event.quotedAt } : {}),
+        ...(event.timeShifts ? { timeShifts: event.timeShifts } : {}),
+      });
     } else if (event?.type === "status") {
       onStatus(event);
     }

@@ -24,6 +24,8 @@ type MarketDataEvent =
       bid: number;
       ask: number;
       occurredAt?: number | string;
+      quotedAt?: number;
+      timeShifts?: Record<string, number>;
     }
   | {
       eventType: "CandleUpdate";
@@ -178,7 +180,14 @@ export function MarketDataBridge() {
     const unsub = wsClient.subscribe("market-data", (event) => {
       const wsEvent = event as MarketDataEvent;
       if (wsEvent.eventType === "MarketTick") {
-        updateTick(wsEvent.symbol, wsEvent.bid, wsEvent.ask, toTimestamp(wsEvent.occurredAt));
+        updateTick(
+          wsEvent.symbol,
+          wsEvent.bid,
+          wsEvent.ask,
+          toTimestamp(wsEvent.occurredAt),
+          wsEvent.quotedAt,
+          wsEvent.timeShifts,
+        );
       } else if ((wsEvent as { eventType: string }).eventType === "HftLiveTick") {
         const liveTick = wsEvent as unknown as { symbol: string; bid: number; ask: number; occurredAt?: number | string };
         updateLiveTick(liveTick.symbol, liveTick.bid, liveTick.ask, toTimestamp(liveTick.occurredAt));

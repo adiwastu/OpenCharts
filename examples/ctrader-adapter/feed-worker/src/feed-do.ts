@@ -26,8 +26,15 @@ import {
   type UplinkSocket,
 } from "../../feed-core.ts";
 
-/** Name of the one Durable Object instance; every visitor shares it. */
-export const FEED_DO_NAME = "opencharts-feed-v7";
+/**
+ * Name of the one Durable Object instance; every visitor shares it.
+ *
+ * Bump this when the feed's in-memory cTrader session must start on newly
+ * deployed code. A running Durable Object keeps its old code across a Worker
+ * deployment until evicted, so without a new name a hidden change such as
+ * per-timeframe tick shifts would not reach the live stream immediately.
+ */
+export const FEED_DO_NAME = "opencharts-feed-v8";
 
 const PRIORITY = ["XAUUSD", "EURUSD", "GBPUSD", "USDJPY"] as const;
 const MAX_BODY_CHARS = 64 * 1024;
