@@ -14,6 +14,7 @@ import {
   type LogicalRange,
   type SeriesMarker,
   type Time,
+  type TickMarkType,
 } from "lightweight-charts";
 import { ListTree, RefreshCw, Timer, Undo2 } from "lucide-react";
 import {
@@ -61,6 +62,7 @@ import {
 import { ChartContextMenu, type QuickAlertInput } from "./ChartContextMenu.tsx";
 import { AlertComposer } from "./AlertComposer.tsx";
 import type { BotAlertInput, BotAlertResult } from "./alerts.ts";
+import { formatChartCrosshair, formatChartTickMark } from "./chartTime.ts";
 import { isDrawingVisibleOnTimeframe } from "./drawingVisibility.ts";
 import { ChartSettingsDialog } from "./ChartSettingsDialog.tsx";
 import type { AlertCaptureField, AlertCaptureStep } from "./alertCaptureState.ts";
@@ -1288,6 +1290,7 @@ export function ChartPanel({
   // 4h+ cTrader ticks/bars are relabelled to the chart grid; the countdown
   // must advance on that shifted clock, not on unshifted wall time.
   const [chartClockShift, setChartClockShift] = useState(0);
+  const chartTimeShiftRef = useRef(chartClockShift);
   const chartClockShiftRef = useRef(0);
   useEffect(() => {
     chartClockShiftRef.current =
@@ -1608,6 +1611,14 @@ export function ChartPanel({
         fontSize: isCompactViewport() ? 11 : 16,
         attributionLogo: false,
       },
+      localization: {
+        timeFormatter: (time: Time) =>
+          formatChartCrosshair(
+            time,
+            chartTimeShiftRef.current,
+            timeframeRef.current === "1m",
+          ),
+      },
       grid: {
         vertLines: { color: colors.grid, style: LineStyle.Dotted },
         horzLines: { color: colors.grid, style: LineStyle.Dotted },
@@ -1643,6 +1654,8 @@ export function ChartPanel({
         borderColor: colors.grid,
         timeVisible: true,
         secondsVisible: timeframeRef.current === "1m",
+        tickMarkFormatter: (time: Time, tickMarkType: TickMarkType) =>
+          formatChartTickMark(time, tickMarkType, chartTimeShiftRef.current),
         rightOffset: timeframeRef.current === "1m" ? 10 : 6,
         minBarSpacing: 0.5,
         fixLeftEdge: false,
@@ -1836,6 +1849,29 @@ export function ChartPanel({
   ]); // Re-create on theme / precision / symbol change — NOT timeframe (the
   // chart persists across TF switches so drawings never blink out; the
   // TF-change effect below updates the live state in place, TradingView-style).
+
+  // Chart labels are WIB. The cTrader feed can relabel 4h+ timestamps onto
+  // its alignment grid, so undo that shift before formatting; otherwise the
+  // axis would show the broker's 4h bars two hours off in Jakarta time.
+  useEffect(() => {
+    chartTimeShiftRef.current = chartClockShift;
+    const chart = chartRef.current;
+    if (!chart) return;
+    chart.applyOptions({
+      localization: {
+        timeFormatter: (time: Time) =>
+          formatChartCrosshair(
+            time,
+            chartTimeShiftRef.current,
+            timeframeRef.current === "1m",
+          ),
+      },
+      timeScale: {
+        tickMarkFormatter: (time: Time, tickMarkType: TickMarkType) =>
+          formatChartTickMark(time, tickMarkType, chartTimeShiftRef.current),
+      },
+    });
+  }, [chartClockShift, chartEpoch, timeframe]);
 
   // Update the chart's appearance; the chart is candle-only (no watermark).
   useEffect(() => {
