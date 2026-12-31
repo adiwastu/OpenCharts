@@ -78,6 +78,12 @@ User preferences to preserve:
   - `Set as stop loss` (only while in the stop-loss step)
   - `Set as entry price` (only after SL is captured)
 - Yes/No confirmation before either price is written.
+- Chart keyboard shortcuts:
+  - `Q` trend line, `W` long position, `E` short position, `R` rectangle,
+    `F` fibonacci; the existing Alt shortcuts stay available.
+  - `D` deletes the selected drawing. `A` copies the cursor price.
+  - `Z` and `X` hand the cursor price to the stop-loss and entry steps.
+    They keep the same step gating and Yes/No confirmation as right-click.
 - Guided SL -> entry -> Pending setup bar with Reset and Cancel.
 - Direction computed and shown as `LONG` or `SHORT` once both prices exist.
 - Native alert iframe opens on Pending and accepts prefill patches, including

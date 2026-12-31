@@ -91,6 +91,12 @@ export interface DrawingCallbacks {
   onSelectTool?: (tool: DrawingTool) => void;
   /** Alt+R pressed — reset the chart's zoom/scroll. */
   onResetView?: () => void;
+  /** Bare A — copy the price under the cursor to the clipboard. */
+  onCopyCursorPrice?: (price: number) => void;
+  /** Bare Z — send the cursor price to the current stop-loss step. */
+  onStopLossAtCursor?: (price: number) => void;
+  /** Bare X — send the cursor price to the current entry (limit) step. */
+  onEntryAtCursor?: (price: number) => void;
   onUndo?: () => void;
   onRedo?: () => void;
 }

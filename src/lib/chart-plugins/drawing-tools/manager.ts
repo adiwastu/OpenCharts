@@ -40,6 +40,16 @@ const TOOL_SHORTCUTS: Record<string, DrawingTool> = {
   KeyM: "measure",
 };
 
+// Bare-key tool shortcuts, matched on physical key code. The Alt+ bindings
+// above stay available; these are the quick keys used on the chart.
+const BARE_TOOL_SHORTCUTS: Record<string, DrawingTool> = {
+  KeyQ: "trendline",
+  KeyW: "long-position",
+  KeyE: "short-position",
+  KeyR: "rectangle",
+  KeyF: "fibonacci",
+};
+
 interface OhlcBar {
   open: number;
   high: number;
@@ -229,6 +239,8 @@ export class DrawingToolsManager {
   private measureResult: DrawingLine | null = null;
   // Copy/paste clipboard (deep copies of the drawings copied with Ctrl/Cmd+C).
   private clipboard: DrawingLine[] = [];
+  /** Last pointer position in client coordinates; null after leaving the chart. */
+  private pointerClient: Pt | null = null;
   // Per-type style defaults new drawings inherit (set via the settings dialog).
   private styleDefaults: Record<string, Partial<DrawingLine>> = {};
 
@@ -247,6 +259,7 @@ export class DrawingToolsManager {
     this.container.addEventListener("mousedown", this.handleMouseDown, true);
     this.container.addEventListener("dblclick", this.handleDblClick);
     this.container.addEventListener("contextmenu", this.handleContextMenu);
+    this.container.addEventListener("mouseleave", this.handleMouseLeave);
     this.container.addEventListener("touchstart", this.handleTouchStart, {
       capture: true,
       passive: false,
@@ -266,6 +279,7 @@ export class DrawingToolsManager {
     this.container.removeEventListener("mousedown", this.handleMouseDown, true);
     this.container.removeEventListener("dblclick", this.handleDblClick);
     this.container.removeEventListener("contextmenu", this.handleContextMenu);
+    this.container.removeEventListener("mouseleave", this.handleMouseLeave);
     this.container.removeEventListener("touchstart", this.handleTouchStart, true);
     window.removeEventListener("mousemove", this.handleMouseMove);
     window.removeEventListener("mouseup", this.handleMouseUp);
@@ -448,6 +462,7 @@ export class DrawingToolsManager {
 
   private handleMouseDown = (e: MouseEvent): void => {
     if (e.button !== 0) return;
+    this.pointerClient = { x: e.clientX, y: e.clientY };
     const pos = this.eventPos(e);
     if (!pos) return;
     this.clearMeasure();
@@ -477,6 +492,7 @@ export class DrawingToolsManager {
   };
 
   private handleMouseMove = (e: MouseEvent): void => {
+    this.pointerClient = { x: e.clientX, y: e.clientY };
     if (this.marquee) {
       this.updateMarquee(e);
       return;
@@ -526,6 +542,10 @@ export class DrawingToolsManager {
       return;
     }
     if (this.tool === "none") this.hoverHit(hitTest(this.resolveAll(), pos));
+  };
+
+  private handleMouseLeave = (): void => {
+    this.pointerClient = null;
   };
 
   private handleMouseUp = (e: MouseEvent): void => {
@@ -847,6 +867,7 @@ export class DrawingToolsManager {
     }
     if (this.handleHistoryShortcut(e) || this.handleToolShortcut(e)) return;
     if (this.handleClipboardShortcut(e) || this.handleArrowNudge(e)) return;
+    if (this.handleBareShortcut(e)) return;
     if (e.key === "Escape") {
       this.handleEscape();
       return;
@@ -893,6 +914,62 @@ export class DrawingToolsManager {
     e.preventDefault();
     this.cb.onSelectTool?.(tool);
     return true;
+  }
+
+  /**
+   * Bare-key shortcuts: Q trend line, W long position, E short position,
+   * R rectangle, F fibonacci, D delete selection. A copies the price under
+   * the cursor, Z/X hand that price to the SL / entry steps. Modified keys
+   * (Ctrl+Z, Ctrl+D, Alt+F, ...) are deliberately left to the handlers above.
+   */
+  private handleBareShortcut(e: KeyboardEvent): boolean {
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return false;
+    const tool = BARE_TOOL_SHORTCUTS[e.code];
+    if (tool) {
+      e.preventDefault();
+      this.cb.onSelectTool?.(tool);
+      return true;
+    }
+    if (e.code === "KeyD") {
+      if (this.selectedIds.length === 0 || this.drag) return false;
+      e.preventDefault();
+      this.removeSelected();
+      return true;
+    }
+    if (e.code !== "KeyA" && e.code !== "KeyZ" && e.code !== "KeyX") return false;
+    const price = this.cursorPrice();
+    if (price === null) return false;
+    if (e.code === "KeyA") {
+      if (!this.cb.onCopyCursorPrice) return false;
+      e.preventDefault();
+      this.cb.onCopyCursorPrice(price);
+      return true;
+    }
+    if (e.code === "KeyZ") {
+      if (!this.cb.onStopLossAtCursor) return false;
+      e.preventDefault();
+      this.cb.onStopLossAtCursor(price);
+      return true;
+    }
+    if (!this.cb.onEntryAtCursor) return false;
+    e.preventDefault();
+    this.cb.onEntryAtCursor(price);
+    return true;
+  }
+
+  /** Price under the last known pointer position, or null off the chart pane. */
+  private cursorPrice(): number | null {
+    if (!this.pointerClient) return null;
+    // Do not read through an overlay (dialog, menu, floating toolbar) that
+    // happens to sit over the chart's rectangle.
+    if (typeof document.elementFromPoint === "function") {
+      const top = document.elementFromPoint(this.pointerClient.x, this.pointerClient.y);
+      if (top && !this.container.contains(top)) return null;
+    }
+    const pos = this.posFromClient(this.pointerClient.x, this.pointerClient.y);
+    if (!pos) return null;
+    const price = this.series.coordinateToPrice(pos.y);
+    return typeof price === "number" && Number.isFinite(price) ? price : null;
   }
 
   /** Ctrl/Cmd+C copy, +V paste, +D duplicate the current selection. */

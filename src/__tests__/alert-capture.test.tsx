@@ -30,7 +30,9 @@ describe("alert capture workflow", () => {
       />,
     );
     expect(screen.getByText("Putting stop loss")).toBeInTheDocument();
-    expect(screen.getByText("Right-click chart → Set as stop loss")).toBeInTheDocument();
+    expect(
+      screen.getByText("Press Z or right-click chart → Set as stop loss"),
+    ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Reset" }));
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(onReset).toHaveBeenCalled();
@@ -52,6 +54,21 @@ describe("alert capture workflow", () => {
     expect(screen.getByText("Pending LONG")).toBeInTheDocument();
     expect(screen.getByText("LONG")).toBeInTheDocument();
     expect(screen.getByText("SL 3700.00 · Entry 3705.00")).toBeInTheDocument();
+  });
+
+  it("reminds the user of X while the entry step is active", () => {
+    const capture: AlertCaptureState = {
+      ...INITIAL_ALERT_CAPTURE,
+      step: "entry",
+      stopLoss: 3700,
+      visible: true,
+    };
+    render(
+      <AlertCaptureBar capture={capture} pipDigits={2} onReset={vi.fn()} onCancel={vi.fn()} />,
+    );
+    expect(
+      screen.getByText(/press X or right-click chart → Set as entry price/),
+    ).toBeInTheDocument();
   });
 });
 

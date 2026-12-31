@@ -1228,6 +1228,9 @@ export function ChartPanel({
   const onDrawingToolSelectRef = useRef(onDrawingToolSelect);
   const onUndoDrawingRef = useRef(onUndoDrawing);
   const onRedoDrawingRef = useRef(onRedoDrawing);
+  const copyCursorPriceRef = useRef<((price: number) => void) | undefined>(undefined);
+  const stopLossAtCursorRef = useRef<((price: number) => void) | undefined>(undefined);
+  const entryAtCursorRef = useRef<((price: number) => void) | undefined>(undefined);
   useEffect(() => {
     drawingToolRef.current = drawingTool;
     drawingManagerRef.current?.setTool(drawingTool);
@@ -1464,6 +1467,24 @@ export function ChartPanel({
     },
     [pipDigits],
   );
+
+  // Bare Z/X share the breadcrumb's step gating and Yes/No confirmation. The
+  // manager callbacks stay stable, so sync the currently valid handlers here.
+  useEffect(() => {
+    copyCursorPriceRef.current = handleCopyPrice;
+    stopLossAtCursorRef.current =
+      onAlertPriceRequest && alertCaptureStep === "stopLoss"
+        ? handleSetAlertStopLoss
+        : undefined;
+    entryAtCursorRef.current =
+      onAlertPriceRequest && alertCaptureStep === "entry" ? handleSetAlertEntry : undefined;
+  }, [
+    handleCopyPrice,
+    handleSetAlertEntry,
+    handleSetAlertStopLoss,
+    onAlertPriceRequest,
+    alertCaptureStep,
+  ]);
 
   const handleScreenshot = useCallback(async () => {
     const container = containerRef.current;
@@ -1821,6 +1842,9 @@ export function ChartPanel({
         },
         onSelectTool: (t) => onDrawingToolSelectRef.current?.(t),
         onResetView: () => handleResetView(),
+        onCopyCursorPrice: (price) => copyCursorPriceRef.current?.(price),
+        onStopLossAtCursor: (price) => stopLossAtCursorRef.current?.(price),
+        onEntryAtCursor: (price) => entryAtCursorRef.current?.(price),
         onUndo: () => onUndoDrawingRef.current?.(),
         onRedo: () => onRedoDrawingRef.current?.(),
       },

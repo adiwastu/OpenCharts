@@ -70,9 +70,9 @@ export function AlertCaptureBar({
           : "Pending order";
   const hint =
     capture.step === "stopLoss"
-      ? "Right-click chart → Set as stop loss"
+      ? "Press Z or right-click chart → Set as stop loss"
       : capture.step === "entry"
-        ? `SL ${fmt(capture.stopLoss)} set — right-click chart → Set as entry price`
+        ? `SL ${fmt(capture.stopLoss)} set — press X or right-click chart → Set as entry price`
         : `SL ${fmt(capture.stopLoss)} · Entry ${fmt(capture.entry)}`;
 
   return (
