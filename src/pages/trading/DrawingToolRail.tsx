@@ -114,7 +114,7 @@ function RailButton({
       onClick={onClick}
       onContextMenu={onContextMenu}
       className={cn(
-        "group relative flex h-9 w-9 shrink-0 items-center justify-center rounded-md transition-colors",
+        "relative flex h-9 w-9 shrink-0 items-center justify-center rounded-md transition-colors",
         active
           ? "bg-foreground text-background shadow-sm"
           : "text-muted-foreground hover:bg-secondary hover:text-foreground",
@@ -133,12 +133,7 @@ function RailButton({
         <span
           aria-hidden="true"
           data-shortcut-badge
-          className={cn(
-            "pointer-events-none absolute bottom-0.5 right-0.5 font-mono text-[8px] font-semibold leading-none",
-            active
-              ? "text-background/75"
-              : "text-muted-foreground/80 group-hover:text-foreground/80",
-          )}
+          className="pointer-events-none absolute bottom-0.5 right-0.5 flex h-3 w-3 items-center justify-center rounded-[2px] bg-black font-mono text-[8px] font-bold leading-none text-white"
         >
           {shortcut}
         </span>
