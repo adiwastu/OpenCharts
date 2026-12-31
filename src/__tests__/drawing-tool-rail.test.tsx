@@ -121,4 +121,25 @@ describe("DrawingToolRail", () => {
     fireEvent.click(railButton("Cursor"));
     expect(onChange).toHaveBeenLastCalledWith("none");
   });
+
+  it("shows bare-key badges on the tools that have shortcuts", () => {
+    render(<Harness />);
+    const expected: [string, string][] = [
+      ["Trend Line (Alt+T)", "Q"],
+      ["LONG", "W"],
+      ["SHORT", "E"],
+      ["Rectangle (Alt+Shift+R)", "R"],
+      ["FIB", "F"],
+    ];
+    for (const [name, shortcut] of expected) {
+      const button = railButton(name);
+      expect(button).toHaveAttribute("data-shortcut", shortcut);
+      expect(button).toHaveAttribute("aria-keyshortcuts", shortcut);
+      expect(within(button).getByText(shortcut)).toHaveAttribute("data-shortcut-badge");
+    }
+
+    fireEvent.click(railButton("Show all tools"));
+    expect(railButton("Ray")).not.toHaveAttribute("data-shortcut");
+    expect(railButton("Horizontal Line (Alt+H)")).not.toHaveAttribute("data-shortcut");
+  });
 });

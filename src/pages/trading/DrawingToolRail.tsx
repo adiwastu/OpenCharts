@@ -6,6 +6,7 @@ import {
   useFavorites,
 } from "../../hooks/useFavorites.ts";
 import type { DrawingTool } from "./constants.ts";
+import { TOOL_SHORTCUT_LABELS } from "../../lib/chart-plugins/drawing-tools/shortcuts.ts";
 import {
   ArrowGlyph,
   ChannelGlyph,
@@ -84,6 +85,7 @@ function RailButton({
   icon: Icon,
   text,
   label,
+  shortcut,
   active = false,
   favorite = false,
   showFavoriteMark = false,
@@ -94,6 +96,7 @@ function RailButton({
   icon?: DrawingIcon;
   text?: string;
   label: string;
+  shortcut?: string;
   active?: boolean;
   favorite?: boolean;
   showFavoriteMark?: boolean;
@@ -106,16 +109,18 @@ function RailButton({
       type="button"
       title={title ?? label}
       aria-label={label}
+      aria-keyshortcuts={shortcut}
       aria-pressed={active}
       onClick={onClick}
       onContextMenu={onContextMenu}
       className={cn(
-        "relative flex h-9 w-9 shrink-0 items-center justify-center rounded-md transition-colors",
+        "group relative flex h-9 w-9 shrink-0 items-center justify-center rounded-md transition-colors",
         active
           ? "bg-foreground text-background shadow-sm"
           : "text-muted-foreground hover:bg-secondary hover:text-foreground",
       )}
       data-favorite={favorite ? "true" : undefined}
+      data-shortcut={shortcut}
     >
       {text ? (
         <span className="font-condensed text-[12px] font-semibold leading-none tracking-normal md:text-[14px]">
@@ -124,6 +129,20 @@ function RailButton({
       ) : Icon ? (
         <Icon className="h-[22px] w-[22px]" />
       ) : null}
+      {shortcut && (
+        <span
+          aria-hidden="true"
+          data-shortcut-badge
+          className={cn(
+            "pointer-events-none absolute bottom-0.5 right-0.5 font-mono text-[8px] font-semibold leading-none",
+            active
+              ? "text-background/75"
+              : "text-muted-foreground/80 group-hover:text-foreground/80",
+          )}
+        >
+          {shortcut}
+        </span>
+      )}
       {favorite && showFavoriteMark && (
         <StarGlyph className="absolute right-0.5 top-0.5 h-2 w-2 fill-current opacity-60" />
       )}
@@ -168,6 +187,7 @@ export function DrawingToolRail({
       icon={tool.icon}
       text={tool.text}
       label={tool.label}
+      shortcut={TOOL_SHORTCUT_LABELS[tool.tool]}
       active={drawingTool === tool.tool}
       favorite={favoriteSet.has(tool.tool)}
       showFavoriteMark={!onlyFavorites}

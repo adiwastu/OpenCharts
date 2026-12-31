@@ -12,6 +12,7 @@ import { defaultVisibleTimeframes } from "../../../pages/trading/drawingVisibili
 import { cycleHit, hitTest, hitTestAll } from "./hit-test";
 import { stepTimeByBars } from "./nudge";
 import { makeResolveCtx, type ResolveCtx, resolveEntry, timeToX, xToTime } from "./resolve";
+import { BARE_TOOL_SHORTCUTS } from "./shortcuts";
 import type { DataPoint, DrawingCallbacks, Hit, ResolvedEntry } from "./types";
 
 // Releasing the pointer farther than this from the first anchor commits the
@@ -38,16 +39,6 @@ const TOOL_SHORTCUTS: Record<string, DrawingTool> = {
   KeyH: "horizontal",
   KeyF: "fibonacci",
   KeyM: "measure",
-};
-
-// Bare-key tool shortcuts, matched on physical key code. The Alt+ bindings
-// above stay available; these are the quick keys used on the chart.
-const BARE_TOOL_SHORTCUTS: Record<string, DrawingTool> = {
-  KeyQ: "trendline",
-  KeyW: "long-position",
-  KeyE: "short-position",
-  KeyR: "rectangle",
-  KeyF: "fibonacci",
 };
 
 interface OhlcBar {
