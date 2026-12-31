@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { IChartApi, ISeriesApi, SeriesType } from "lightweight-charts";
 import { DrawingToolsManager } from "@/lib/chart-plugins/drawing-tools/manager";
+import { suspendChartShortcuts } from "@/lib/chart-plugins/drawing-tools/shortcuts";
 import type { DrawingCallbacks } from "@/lib/chart-plugins/drawing-tools/types";
 import type { DrawingLine, DrawingTool } from "@/pages/trading/constants";
 
@@ -200,6 +201,26 @@ describe("chart hotkeys", () => {
     movePointer(100, 100);
     press("KeyA", { repeat: true });
     expect(onCopyCursorPrice).not.toHaveBeenCalled();
+  });
+
+  it("pauses chart shortcuts while an overlay suspends them", () => {
+    const onSelectTool = vi.fn();
+    const onCopyCursorPrice = vi.fn();
+    setup({ onSelectTool, onCopyCursorPrice });
+    movePointer(100, 100);
+
+    const release = suspendChartShortcuts();
+    try {
+      press("KeyQ");
+      press("KeyA");
+      expect(onSelectTool).not.toHaveBeenCalled();
+      expect(onCopyCursorPrice).not.toHaveBeenCalled();
+    } finally {
+      release();
+    }
+
+    press("KeyQ");
+    expect(onSelectTool).toHaveBeenCalledWith("trendline");
   });
 
   it("deletes the selected drawing with D and keeps Delete working", () => {

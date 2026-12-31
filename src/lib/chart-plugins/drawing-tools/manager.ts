@@ -12,7 +12,7 @@ import { defaultVisibleTimeframes } from "../../../pages/trading/drawingVisibili
 import { cycleHit, hitTest, hitTestAll } from "./hit-test";
 import { stepTimeByBars } from "./nudge";
 import { makeResolveCtx, type ResolveCtx, resolveEntry, timeToX, xToTime } from "./resolve";
-import { BARE_TOOL_SHORTCUTS } from "./shortcuts";
+import { BARE_TOOL_SHORTCUTS, chartShortcutsSuspended } from "./shortcuts";
 import type { DataPoint, DrawingCallbacks, Hit, ResolvedEntry } from "./types";
 
 // Releasing the pointer farther than this from the first anchor commits the
@@ -851,6 +851,7 @@ export class DrawingToolsManager {
 
   private handleKeyDown = (e: KeyboardEvent): void => {
     if (isTextInputTarget(e.target)) return;
+    if (chartShortcutsSuspended()) return;
     if (e.key === "Escape" && this.marquee) {
       e.preventDefault();
       this.cancelMarquee();

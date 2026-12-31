@@ -21,7 +21,7 @@ import {
   UserRound,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { INDICATOR_REGISTRY, type IndicatorType } from "../../lib/indicators.ts";
 import { cn, formatNumber } from "../../lib/utils.ts";
 import {
@@ -42,6 +42,8 @@ import { isHyperliquidMode } from "../../hyperliquid/ui/mode.ts";
 import { ReplayHUD } from "./ReplayHUD.tsx";
 import { getPipDigits } from "./utils.ts";
 import { timeframeForNumberKey } from "./timeframeShortcuts.ts";
+import { chartShortcutsSuspended } from "../../lib/chart-plugins/drawing-tools/shortcuts.ts";
+import { ShortcutHelpButton, ShortcutHelpDialog } from "./ShortcutHelp.tsx";
 import {
   DRAWING_ACCOUNTS,
   type DrawingAccount,
@@ -145,6 +147,8 @@ export function ChartToolbar({
 }: ChartToolbarProps) {
   const [showSymbolSearch, setShowSymbolSearch] = useState(false);
   const [symbolFilter, setSymbolFilter] = useState("");
+  const [showShortcuts, setShowShortcuts] = useState(false);
+  const closeShortcuts = useCallback(() => setShowShortcuts(false), []);
   const drawingAccount = useDrawingAccount();
   const { favorites, toggleFavorite, onlyFavorites, toggleOnlyFavorites } = useFavorites(
     TIMEFRAME_FAVORITES_KEY,
@@ -178,6 +182,7 @@ export function ChartToolbar({
       ) {
         return;
       }
+      if (chartShortcutsSuspended()) return;
       const next = timeframeForNumberKey(event.key, visibleTimeframes);
       if (!next) return;
       event.preventDefault();
@@ -201,7 +206,8 @@ export function ChartToolbar({
     : "--";
 
   return (
-    <div className="chart-toolbar flex items-center gap-0.5 px-1.5 py-1 border-b border-border bg-card text-xs shrink-0 overflow-x-auto md:overflow-visible flex-nowrap md:flex-wrap no-scrollbar">
+    <>
+      <div className="chart-toolbar flex items-center gap-0.5 px-1.5 py-1 border-b border-border bg-card text-xs shrink-0 overflow-x-auto md:overflow-visible flex-nowrap md:flex-wrap no-scrollbar">
       {/* Symbol Selector — TradingView style */}
       <div className="relative shrink-0">
         <button
@@ -481,6 +487,10 @@ export function ChartToolbar({
               <ScreenshotButton onScreenshot={onScreenshot} />
             </>
           )}
+          <ShortcutHelpButton
+            open={showShortcuts}
+            onClick={() => setShowShortcuts((open) => !open)}
+          />
         </div>
       }
 
@@ -526,6 +536,12 @@ export function ChartToolbar({
             <ScreenshotButton onScreenshot={onScreenshot} />
           </div>
         )}
+        <div className="md:hidden">
+          <ShortcutHelpButton
+            open={showShortcuts}
+            onClick={() => setShowShortcuts((open) => !open)}
+          />
+        </div>
       </div>
 
       {/* Panel toggles */}
@@ -576,7 +592,9 @@ export function ChartToolbar({
           )}
         </button>
       </div>
-    </div>
+      </div>
+      <ShortcutHelpDialog open={showShortcuts} onClose={closeShortcuts} />
+    </>
   );
 }
 
