@@ -133,7 +133,7 @@ function RailButton({
         <span
           aria-hidden="true"
           data-shortcut-badge
-          className="pointer-events-none absolute bottom-0.5 right-0.5 flex h-3 w-3 items-center justify-center rounded-[2px] bg-black font-mono text-[8px] font-bold leading-none text-white"
+          className="pointer-events-none absolute bottom-0.5 right-0.5 flex h-3 w-3 items-center justify-center rounded-[4px] bg-black font-mono text-[8px] font-bold leading-none text-white"
         >
           {shortcut}
         </span>

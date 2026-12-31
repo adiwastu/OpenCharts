@@ -138,6 +138,7 @@ describe("DrawingToolRail", () => {
       const badge = within(button).getByText(shortcut);
       expect(badge).toHaveAttribute("data-shortcut-badge");
       expect(badge).toHaveClass("bg-black", "text-white");
+      expect(badge).toHaveClass("rounded-[4px]");
     }
 
     fireEvent.click(railButton("Show all tools"));

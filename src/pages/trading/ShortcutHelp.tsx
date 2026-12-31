@@ -139,8 +139,8 @@ export function ShortcutHelpButton({
     <button
       type="button"
       onClick={onClick}
-      title="Shortcut help"
-      aria-label="Shortcut help"
+      title="Shortcuts"
+      aria-label="Shortcuts"
       aria-haspopup="dialog"
       aria-expanded={open}
       className={cn(
@@ -149,8 +149,8 @@ export function ShortcutHelpButton({
         className,
       )}
     >
-      <Keyboard className="h-3.5 w-3.5" />
-      <span className="hidden 2xl:inline">Shortcut help</span>
+      <Keyboard className="h-3.5 w-3.5 min-[1440px]:hidden" />
+      <span className="hidden text-[11px] font-semibold min-[1440px]:inline">SHORTCUTS</span>
     </button>
   );
 }

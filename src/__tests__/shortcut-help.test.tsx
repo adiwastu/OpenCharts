@@ -8,13 +8,14 @@ describe("ShortcutHelpButton", () => {
     const onClick = vi.fn();
     const { rerender } = render(<ShortcutHelpButton open={false} onClick={onClick} />);
 
-    const button = screen.getByRole("button", { name: "Shortcut help" });
+    const button = screen.getByRole("button", { name: "Shortcuts" });
+    expect(screen.getByText("SHORTCUTS")).toBeInTheDocument();
     expect(button).toHaveAttribute("aria-expanded", "false");
     fireEvent.click(button);
     expect(onClick).toHaveBeenCalledTimes(1);
 
     rerender(<ShortcutHelpButton open onClick={onClick} />);
-    expect(screen.getByRole("button", { name: "Shortcut help" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "Shortcuts" })).toHaveAttribute(
       "aria-expanded",
       "true",
     );
